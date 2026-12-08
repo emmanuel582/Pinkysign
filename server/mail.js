@@ -216,11 +216,11 @@ function buildHtml({ heading, body, details = [], link, cta, firm, senderName, s
               <!-- Structured Pink Strategic Accounting Sign-Off -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;padding-top:20px;border-top:1px solid #eceef2">
                 <tr>
-                  <td>
-                    <p style="margin:0 0 6px;font-size:13.5px;color:#4b5563">Kind regards,</p>
-                    <p style="margin:0;font-size:14px;font-weight:600;color:#111827">${escHtml(signoffName)}</p>
-                    <p style="margin:2px 0 0;font-size:12.5px;color:#6b7280">${escHtml(signoffTitle)}</p>
-                    <p style="margin:4px 0 0;font-size:12.5px"><a href="mailto:${escHtml(senderEmail || helpEmail)}" style="color:${accent};text-decoration:none">${escHtml(senderEmail || helpEmail)}</a></p>
+                  <td style="border-left:3px solid ${accent};padding-left:14px">
+                    <p style="margin:0 0 6px;font-size:13px;color:#6b7280">Kind regards,</p>
+                    <p style="margin:0;font-size:14.5px;font-weight:600;color:#111827;letter-spacing:-0.01em">${escHtml(signoffName)}</p>
+                    <p style="margin:2px 0 0;font-size:12.5px;color:#4b5563">${escHtml(signoffTitle)}</p>
+                    <p style="margin:5px 0 0;font-size:12.5px"><a href="mailto:${escHtml(senderEmail || helpEmail)}" style="color:${accent};text-decoration:none;font-weight:500">${escHtml(senderEmail || helpEmail)}</a></p>
                   </td>
                 </tr>
               </table>
