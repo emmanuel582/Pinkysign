@@ -9,7 +9,7 @@ import { AuthFlatMap } from '../components/AuthFlatMap';
 export default function Auth({ mode }: { mode: 'login' | 'register' }) {
   const nav = useNavigate();
   const loc = useLocation();
-  const { setUser } = useAuth();
+  const { setUser, refresh } = useAuth();
   const [name, setName] = useState('');
   const [company, setCompany] = useState('Pink Tax Accounting');
   const [email, setEmail] = useState('');
@@ -33,6 +33,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
         body: isLogin ? { email, password } : { name, company, email, password },
       });
       setUser(r.user);
+      refresh().catch(() => {});
       toast.success(isLogin ? 'Signed in' : 'Account created');
       nav(from, { replace: true });
     } catch (err: any) {
@@ -45,9 +46,9 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
   return (
     <div className="flex h-screen flex-col bg-[#000000] text-white lg:flex-row">
       {/* Left Column — exact pxxl.app 40% auth column (ZERO footer clutter, ZERO irregular tags) */}
-      <div className="h-screen w-full overflow-y-auto p-6 sm:p-8 lg:w-2/5 lg:p-12 flex flex-col justify-center">
-        <div className="font-satoshi mx-auto w-full max-w-md px-2 sm:px-6">
-          <div className="mb-10 sm:mb-14">
+      <div className="h-screen w-full overflow-y-auto p-6 sm:p-8 lg:w-2/5 lg:p-10 flex flex-col">
+        <div className="font-satoshi m-auto w-full max-w-md px-2 sm:px-6 py-4">
+          <div className="mb-8 sm:mb-10">
             <Link to="/" className="inline-flex items-center">
               <img src="/pink-logo-dark.png" alt="Pink Strategic Accounting" className="h-9 w-auto object-contain" />
             </Link>

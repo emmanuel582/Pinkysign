@@ -248,8 +248,8 @@ export function AuthFlatMap() {
     let lastPillUpdate = 0;
 
     const draw = (nowMs: number) => {
-      const t = (nowMs - start) / 1000;
-      const stepIdx = Math.floor(t / cycleDur) % HUBS.length;
+      const t = Math.max(0, (nowMs - start) / 1000);
+      const stepIdx = ((Math.floor(t / cycleDur) % HUBS.length) + HUBS.length) % HUBS.length;
       const prevIdx = (stepIdx - 1 + HUBS.length) % HUBS.length;
       const inCycle = t % cycleDur;
 
