@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  company TEXT DEFAULT 'Pic Accounting',
+  company TEXT DEFAULT 'Pink Accounting & Tax Solutions Pty Ltd',
   job_title TEXT DEFAULT '',
   signature TEXT,
   initials TEXT,

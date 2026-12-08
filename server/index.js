@@ -64,7 +64,7 @@ const clamp = (n) => Math.max(0, Math.min(1, Number(n) || 0));
 
 // ---------------------------------------------------------------- helpers
 const userPublic = (u) => u && ({
-  id: u.id, name: u.name, email: u.email, company: u.company || 'Pink Tax Accounting',
+  id: u.id, name: u.name, email: u.email, company: u.company || 'Pink Accounting & Tax Solutions Pty Ltd',
   job_title: u.job_title, firm_role: u.firm_role || 'admin', is_champion: u.is_champion !== 0,
   signature: u.signature, initials: u.initials,
   settings: JSON.parse(u.settings || '{}'), created_at: u.created_at,
@@ -1480,4 +1480,4 @@ async function bootstrapIfEmpty() {
 
 bootstrapIfEmpty().catch((e) => console.error('[bootstrap] error:', e));
 
-app.listen(PORT, () => console.log(`Pink Strategic Accounting E-Sign API running on http://localhost:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`Pink Strategic Accounting E-Sign API running on http://0.0.0.0:${PORT}`));
