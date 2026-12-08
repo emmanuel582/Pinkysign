@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: pinkysign-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node --no-warnings index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: PORT
+        value: 10000
+      - key: ADMIN_EMAIL
+        value: emmanuel@pinktax.com.au
+      - key: ADMIN_NAME
+        value: Emmanuel Oyebimpe
+      - key: ADMIN_COMPANY
+        value: Pink Accounting & Tax Solutions Pty Ltd
+      - key: MAILBOXES
+        value: intake@pinktax.com.au,admin@pinktax.com.au,hb@pinktax.com.au
+      - key: GRAPH_TENANT_ID
+        sync: false
+      - key: GRAPH_CLIENT_ID
+        sync: false
+      - key: GRAPH_CLIENT_SECRET
+        sync: false
+      - key: XERO_TOKEN_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

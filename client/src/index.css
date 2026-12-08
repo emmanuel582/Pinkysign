@@ -1,0 +1,431 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: "Inter", sans-serif;
+  --font-satoshi: "Satoshi", "Inter", sans-serif;
+  --font-cab: "Cabinet Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Exact pxxl.app dark mode tokens (from /assets/index-C_-2kyYn.css) */
+  --bg: #000000;
+  --bg-secondary: #0d0d0d;
+  --bg-tertiary: #242424;
+  --bg-tertiary-nested: #2c2c2c;
+  --border: #ffffff14;
+  --color-bg: #000000;
+  --color-page: #000000;
+  --color-surface: #0d0d0d;
+  --color-surface-muted: #121212;
+  --color-panel: #050505;
+  --color-agent-composer: #262626;
+  --color-border-subtle: #ffffff14;
+  --color-border-muted: #ffffff29;
+  --color-muted: #ffffffb3;
+  --color-soft: #ffffff7a;
+  --color-brand-primary: #ff63f9;
+  --color-brand-primary-hover: #ff2ec4;
+  --color-brand-primary-soft: #ff63f924;
+  --color-primary: #ff63f990;
+  --color-button-border: #ffffff15;
+  --color-button-surface: #ffffff06;
+  --color-button-text: #ffffff80;
+  --color-button-hover: #ffffff12;
+  --color-button-primary: #ff63f990;
+  --color-button-primary-hover: #ff63f970;
+  --color-button-secondary: #2a2a2c;
+  --color-button-secondary-hover: #343437;
+  --color-button-secondary-active: #232325;
+  --color-button-secondary-ring: #ffffff14;
+  --color-button-secondary-text: #ffffffeb;
+  --color-button-icon-hover: #ffffff14;
+  --color-danger: #ef4444;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-info: #7cc4ff;
+  --color-project-border: #f9f8ff10;
+  --color-project-bg: #00000095;
+
+  --pxxl-page: #000000;
+  --pxxl-surface: #0d0d0d;
+  --pxxl-surface-muted: #121212;
+  --pxxl-panel: #050505;
+  --pxxl-text-primary: #ffffff;
+  --pxxl-text-muted: #ffffffb3;
+  --pxxl-text-soft: #ffffff7a;
+  --pxxl-brand-primary: #ff63f9;
+  --pxxl-brand-primary-hover: #ff2ec4;
+  --pxxl-brand-primary-soft: #ff63f924;
+  --pxxl-project-border: #f9f8ff10;
+  --pxxl-project-bg: #00000095;
+  --pxxl-project-info-bg: #131313;
+
+  --lp-ink: #ffffff;
+  --lp-panel: #121212;
+  --source-icon: #a8a8ad;
+  --source-hover: #202021;
+  --step-ring: #3a3a3c;
+  --step-ring-active: #5a5a5e;
+  --step-line: #2e2e30;
+
+  --dashboard-page-bg: #1c1c1c;
+  --stat-card-container-bg: #242424;
+  --stat-card-bg: #2c2c2c;
+  --stat-card-bg-hover: #323232;
+  --stat-card-divider: #ffffff14;
+  --stat-card-container-border: transparent;
+  --sidebar-active: #1c1c1c;
+  --sidebar-text: #ffffff60;
+  --sidebar-hover: #ffffff08;
+  --promo-fill: rgba(255, 99, 249, 0.34);
+  --frame-outer: rgba(255, 255, 255, 0.02);
+  --frame-inner: rgba(255, 255, 255, 0.045);
+  --skeleton-bg: #ffffff0f;
+  --skeleton-bg-strong: #ffffff18;
+  --pedestal-edge: rgba(255, 255, 255, 0.28);
+  --pedestal-hatch: rgba(255, 255, 255, 0.12);
+  --pedestal-cube-top: #211421;
+  --pedestal-cube-front: #1c151c;
+  --pedestal-cube-side: #161116;
+  --pedestal-cube-border: rgba(255, 99, 249, 0.78);
+}
+
+html.light,
+html[data-theme="light"] {
+  /* Exact pxxl.app light mode tokens (extracted directly from app.pxxl.app) */
+  --bg: #f7f4f8;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f7f4f8;
+  --bg-tertiary-nested: #efeaf1;
+  --border: #e8e2ea;
+  --color-bg: #f7f4f8;
+  --color-page: #ffffff;
+  --color-surface: #f7f4f8;
+  --color-surface-muted: #efeaf1;
+  --color-panel: #ffffff;
+  --color-border-subtle: #11111114;
+  --color-border-muted: #11111129;
+  --color-muted: #111111b3;
+  --color-soft: #1111117a;
+  --color-brand-primary: #ff63f9;
+  --color-brand-primary-hover: #e23ad6;
+  --color-brand-primary-soft: #ff63f91f;
+  --color-primary: #a93bb5;
+  --color-button-border: #1111111a;
+  --color-button-surface: #1111110a;
+  --color-button-text: #1111118c;
+  --color-button-hover: #11111112;
+  --color-button-primary: #b842b5;
+  --color-button-primary-hover: #9f339c;
+  --color-button-secondary: #e7e4ea;
+  --color-button-secondary-hover: #dedae1;
+  --color-button-secondary-active: #d5d1d9;
+  --color-button-secondary-ring: #1111110f;
+  --color-button-secondary-text: #111111d9;
+  --color-button-icon-hover: #1111110f;
+  --color-project-border: #0000000a;
+  --color-project-bg: #e9e3eb;
+
+  --pxxl-page: #ffffff;
+  --pxxl-surface: #f7f4f8;
+  --pxxl-surface-muted: #efeaf1;
+  --pxxl-panel: #ffffff;
+  --pxxl-text-primary: #111114;
+  --pxxl-text-muted: #111111b3;
+  --pxxl-text-soft: #1111117a;
+  --pxxl-project-border: #0000000a;
+  --pxxl-project-bg: #e9e3eb;
+
+  --lp-ink: #111114;
+  --lp-panel: #f7f4f8;
+  --source-icon: #55555f;
+  --source-hover: #efeaf1;
+  --step-ring: #d4d4da;
+  --step-ring-active: #111114;
+  --step-line: #e0e0e5;
+
+  --dashboard-page-bg: #ffffff;
+  --stat-card-container-bg: #f7f4f8;
+  --stat-card-bg: #efeaf1;
+  --stat-card-bg-hover: #e7e0ea;
+  --stat-card-divider: #e8e2ea;
+  --stat-card-container-border: #e8e2ea;
+  --sidebar-active: #ffffff;
+  --sidebar-text: #6b6b76;
+  --sidebar-hover: #efeaf1;
+  --promo-fill: rgba(255, 99, 249, 0.22);
+  --frame-outer: #f7f4f8;
+  --frame-inner: #ffffff;
+  --skeleton-bg: #0000000f;
+  --skeleton-bg-strong: #00000018;
+  --pedestal-edge: rgba(17, 17, 20, 0.22);
+  --pedestal-hatch: rgba(17, 17, 20, 0.08);
+  --pedestal-cube-top: #f9eaf9;
+  --pedestal-cube-front: #eed4ee;
+  --pedestal-cube-side: #e2c0e3;
+  --pedestal-cube-border: rgba(169, 59, 181, 0.65);
+}
+
+@layer base {
+  html, body {
+    background: var(--color-bg);
+    color: var(--pxxl-text-primary);
+    font-family: var(--font-inter);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  * {
+    border-color: var(--color-border-subtle);
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--color-border-muted); border-radius: 999px; }
+}
+
+/* Exact pxxl.app circular View-Transition theme animation rules */
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+::view-transition-new(root) { z-index: 1; }
+html.theme-switching-collapse::view-transition-old(root) { z-index: 2; }
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+@layer components {
+  /* EXACT pxxl.app core-button primary (velvety translucent orchid-plum, NO neon glow) */
+  .btn-primary {
+    @apply relative isolate inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-4 h-9 text-[12px] font-semibold font-cabinet text-white border-0 shadow-sm outline-none select-none transition-colors duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+    background: var(--color-button-primary);
+    box-shadow: inset 0 0 0 1px rgba(255, 99, 249, 0.55);
+  }
+  .btn-primary::before {
+    content: "";
+    @apply pointer-events-none absolute inset-x-0 -top-1/2 h-full rounded-[50%] blur-md transition-colors duration-150;
+    background: rgba(255, 255, 255, 0.18);
+  }
+  html.light .btn-primary::before,
+  html.light .btn-secondary::before {
+    display: none;
+  }
+  .btn-primary::after {
+    content: "";
+    @apply pointer-events-none absolute inset-x-1 bottom-px h-px;
+    background: rgba(0, 0, 0, 0.16);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-brand-primary-hover);
+  }
+  .btn-primary:hover:not(:disabled)::before {
+    background: rgba(255, 255, 255, 0.30);
+  }
+
+  /* EXACT pxxl.app core-button secondary */
+  .btn-secondary {
+    @apply relative isolate inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3.5 h-9 text-[12px] font-semibold font-cabinet border-0 shadow-sm outline-none select-none transition-colors duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+    background: var(--color-button-secondary);
+    color: var(--color-button-secondary-text);
+    box-shadow: inset 0 0 0 1px var(--color-button-secondary-ring);
+  }
+  .btn-secondary::before {
+    content: "";
+    @apply pointer-events-none absolute inset-x-0 -top-1/2 h-full rounded-[50%] blur-md;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .btn-secondary::after {
+    content: "";
+    @apply pointer-events-none absolute inset-x-1 bottom-px h-px;
+    background: rgba(0, 0, 0, 0.10);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--color-button-secondary-hover);
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 h-9 text-[12px] font-medium text-muted hover:text-fg transition-colors disabled:opacity-50;
+  }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-button-hover); }
+
+  .btn-ghost-dark {
+    @apply inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-black/65 hover:text-black bg-black/[0.06] hover:bg-black/[0.11] transition;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 h-9 text-[12px] font-semibold font-cabinet bg-danger/15 text-danger border border-danger/25 hover:bg-danger/25 transition active:scale-[0.97] disabled:opacity-50;
+  }
+
+  .btn-sm { @apply !h-8 !px-3.5 !text-[11px]; }
+
+  .btn-icon {
+    @apply inline-grid h-8 w-8 place-items-center rounded-lg text-muted hover:text-fg transition-colors;
+  }
+  .btn-icon:hover { background: var(--color-button-icon-hover); }
+
+  /* Surfaces matching pxxl.app dashboard cards */
+  .card {
+    background: var(--stat-card-container-bg);
+    border: 1px solid var(--stat-card-container-border);
+    @apply rounded-[1rem];
+  }
+  .card-inner {
+    background: var(--stat-card-bg);
+    @apply rounded-xl transition-colors;
+  }
+  .pxxl-frame {
+    background: var(--frame-outer);
+    @apply rounded-[1rem] p-1.5;
+  }
+  .pxxl-frame-inner {
+    background: var(--frame-inner);
+    @apply rounded-[0.75rem];
+  }
+  .pxxl-strip {
+    background: var(--color-project-bg);
+    border: 1px solid var(--color-project-border);
+    @apply rounded-[0.5rem];
+  }
+
+  /* Typography — exact pxxl.app uses Inter medium for dashboard headings, Satoshi for auth */
+  .page-title {
+    @apply text-[19px] md:text-[21px] font-medium tracking-[-0.02em] text-fg leading-tight;
+  }
+  .page-sub {
+    @apply text-[12px] text-muted mt-0.5;
+  }
+  .section-title {
+    @apply text-[14px] font-medium tracking-[-0.01em] text-fg;
+  }
+
+  /* Form controls */
+  .label {
+    @apply block text-[11.5px] font-medium text-soft mb-1.5;
+  }
+  .hint {
+    @apply text-[11.5px] text-soft mt-1;
+  }
+  .input {
+    @apply w-full h-10 rounded-lg px-3 text-[13px] text-fg placeholder:text-soft placeholder:opacity-70 outline-none transition-colors border;
+    background: var(--color-surface-muted);
+    border-color: var(--color-border-subtle);
+  }
+  .input:hover { border-color: var(--color-border-muted); }
+  .input:focus { border-color: var(--color-brand-primary); }
+
+  /* Exact pxxl.app underline input used in Auth & Settings grouped cards */
+  .input-line {
+    @apply w-full rounded-none border-b bg-transparent px-0 py-2.5 text-[14px] text-fg placeholder:text-soft placeholder:opacity-65 outline-none transition-colors;
+    border-color: var(--color-border-subtle);
+  }
+  .input-line:hover { border-color: var(--color-border-muted); }
+  .input-line:focus { border-color: var(--color-brand-primary); }
+
+  .textarea {
+    @apply w-full rounded-lg p-3 text-[13px] text-fg placeholder:text-soft placeholder:opacity-70 outline-none transition-colors border resize-y;
+    background: var(--color-surface-muted);
+    border-color: var(--color-border-subtle);
+  }
+  .textarea:hover { border-color: var(--color-border-muted); }
+  .textarea:focus { border-color: var(--color-brand-primary); }
+
+  .select {
+    @apply h-9 rounded-lg px-3 text-[12.5px] text-fg outline-none transition-colors border cursor-pointer;
+    background: var(--color-surface-muted);
+    border-color: var(--color-border-subtle);
+  }
+  .select:hover { border-color: var(--color-border-muted); }
+  .select:focus { border-color: var(--color-brand-primary); }
+  .select option { background: #18181b; color: #fff; }
+  html.light .select option { background: #fff; color: #111; }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-muted;
+    background: var(--color-button-hover);
+  }
+  .kbd {
+    @apply inline-grid h-5 min-w-5 place-items-center rounded-md border px-1.5 font-mono text-[10.5px] leading-none text-soft;
+    border-color: var(--color-border-muted);
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  }
+  html.light .kbd {
+    background: #f1f5f9;
+    box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.08);
+  }
+
+  .seg {
+    @apply inline-flex items-center gap-0.5 rounded-md p-1 border border-line;
+    background: var(--color-surface);
+  }
+  .seg-item {
+    @apply inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[12px] font-medium text-soft hover:text-fg transition;
+  }
+  .seg-active {
+    background: var(--stat-card-bg);
+    @apply text-fg;
+  }
+
+  /* Exact pxxl.app dropdown menu */
+  .menu {
+    background: #121212;
+    border: 1px solid var(--color-border-muted);
+    @apply rounded-lg p-1 shadow-xl shadow-black/40;
+  }
+  html.light .menu {
+    background: #ffffff;
+  }
+  .menu-item {
+    @apply w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12.5px] text-muted hover:text-fg transition text-left;
+  }
+  .menu-item:hover { background: var(--color-button-hover); }
+
+  .switch {
+    @apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors;
+    background: var(--color-border-muted);
+  }
+  .switch > span {
+    @apply block h-4 w-4 rounded-full bg-white shadow transition-transform;
+  }
+  .switch-on {
+    background: var(--color-button-primary);
+  }
+  .switch-on > span {
+    transform: translateX(16px);
+  }
+  /* Exact pxxl.app light mode dark-utility safety overrides (zero whiteout!) */
+  html.light .bg-black\/20,
+  html.light .bg-black\/25,
+  html.light .bg-black\/30,
+  html.light .bg-black\/40 {
+    background-color: rgba(17, 17, 20, 0.04) !important;
+  }
+  html.light .bg-white\/\[0\.02\],
+  html.light .bg-white\/\[0\.025\],
+  html.light .bg-white\/\[0\.04\],
+  html.light .bg-white\/\[0\.05\],
+  html.light .bg-white\/\[0\.06\],
+  html.light .bg-white\/\[0\.07\],
+  html.light .bg-white\/\[0\.08\] {
+    background-color: rgba(17, 17, 20, 0.045) !important;
+  }
+  html.light .border-white\/10,
+  html.light .border-white\/15,
+  html.light .border-white\/\[0\.08\],
+  html.light .border-white\/\[0\.09\] {
+    border-color: rgba(17, 17, 20, 0.10) !important;
+  }
+  html.light .hover\:bg-white\/\[0\.02\]:hover,
+  html.light .hover\:bg-white\/\[0\.025\]:hover,
+  html.light .hover\:bg-white\/\[0\.04\]:hover,
+  html.light .hover\:bg-white\/\[0\.06\]:hover {
+    background-color: rgba(17, 17, 20, 0.045) !important;
+  }
+  .paper {
+    background: #ffffff;
+    color: #111114;
+  }
+}
