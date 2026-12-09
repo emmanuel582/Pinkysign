@@ -26,7 +26,7 @@ const TEMPLATE_CATEGORIES = [
   'Payroll / HR',
   'General',
 ];
-import { EmptyState, Modal, PxxlPageHeader, Select, Spinner, TableFrame } from '../components/ui';
+import { EmptyState, Modal, PxxlFolderCard, PxxlPageHeader, Select, Spinner, TableFrame } from '../components/ui';
 import { UploadModal } from '../components/Layout';
 
 export default function Templates() {
@@ -241,48 +241,54 @@ export default function Templates() {
               action={<button className="btn-primary btn-sm" onClick={() => setEditBt({ name: '', subject: '', body: '', category: 'Tax Return', tags: '' })}><Plus size={14} /> New Bundle Template</button>}
             />
           ) : (
-            <div className="divide-y divide-line">
+            <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredBundleTpls.map((bt) => (
-                <div key={bt.id} className="p-4 sm:px-5 hover:bg-white/[0.02] transition">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.05] light:bg-black/[0.05] text-soft">
-                        <LayoutTemplate size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[13.5px] font-medium text-fg">{bt.name}</span>
-                          {bt.category && <span className="chip">{bt.category}</span>}
-                          {bt.tags && bt.tags.split(',').filter(Boolean).map((tg: string) => (
-                            <span key={tg} className="rounded-full border border-line px-2 py-0.5 text-[10.5px] text-soft">{tg.trim()}</span>
-                          ))}
-                        </div>
-                        {bt.subject && (
-                          <div className="mt-0.5 text-[12px] text-muted truncate">{bt.subject}</div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
+                <PxxlFolderCard
+                  key={bt.id}
+                  title={bt.name}
+                  previewLabel={bt.subject || bt.name}
+                  previewMeta={bt.category || 'Bundle'}
+                  footerIcon={<FileText size={12} className="shrink-0 text-soft" />}
+                  footerText={bt.category || 'General'}
+                  statusDot="bg-[#c084fc]"
+                  statusTime={bt.tags ? bt.tags.split(',')[0].trim() : 'Template'}
+                  onClick={() => {
+                    setActiveBundleTpl(bt);
+                    setUploadMode('send');
+                    setUploadOpen(true);
+                  }}
+                  actions={
+                    <>
                       <button
-                        className="btn-primary btn-sm"
+                        type="button"
+                        className="btn-primary !h-7 !px-2.5 !text-[11px]"
                         onClick={() => {
                           setActiveBundleTpl(bt);
                           setUploadMode('send');
                           setUploadOpen(true);
                         }}
                       >
-                        <Send size={13} /> Use
+                        <Send size={11} /> Use
                       </button>
-                      <button className="btn-icon" title="Edit template" onClick={() => setEditBt(bt)}>
-                        <PenLine size={14} />
+                      <button
+                        type="button"
+                        className="grid h-7 w-7 place-items-center rounded-md bg-black/50 light:bg-white/90 text-white light:text-zinc-800 hover:bg-black/70 transition"
+                        title="Edit template"
+                        onClick={() => setEditBt(bt)}
+                      >
+                        <PenLine size={12} />
                       </button>
-                      <button className="btn-icon hover:!text-danger" title="Delete" onClick={() => delBundleTemplate(bt)}>
-                        <Trash2 size={14} />
+                      <button
+                        type="button"
+                        className="grid h-7 w-7 place-items-center rounded-md bg-black/50 light:bg-white/90 text-white light:text-zinc-800 hover:text-red-400 transition"
+                        title="Delete"
+                        onClick={() => delBundleTemplate(bt)}
+                      >
+                        <Trash2 size={12} />
                       </button>
-                    </div>
-                  </div>
-                </div>
+                    </>
+                  }
+                />
               ))}
             </div>
           )}

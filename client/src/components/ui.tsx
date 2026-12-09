@@ -194,26 +194,124 @@ export function Select({
   );
 }
 
-const STATUS_STYLE: Record<string, { label: string; cls: string; dot: string }> = {
-  draft: { label: 'Draft', cls: 'bg-black/[0.05] dark:bg-white/[0.06] text-muted border-line', dot: 'bg-soft' },
-  sent: { label: 'Sent', cls: 'bg-[#0284c7]/10 dark:bg-[#7cc4ff]/10 text-[#0284c7] dark:text-[#7cc4ff] border-[#0284c7]/20 dark:border-[#7cc4ff]/20', dot: 'bg-[#0284c7] dark:bg-[#7cc4ff]' },
-  in_progress: { label: 'In Progress', cls: 'bg-[#d97706]/10 dark:bg-[#f59e0b]/10 text-[#b45309] dark:text-[#f59e0b] border-[#d97706]/25', dot: 'bg-[#d97706] dark:bg-[#f59e0b]' },
-  completed: { label: 'Completed', cls: 'bg-[#16a34a]/10 dark:bg-[#22c55e]/10 text-[#15803d] dark:text-[#22c55e] border-[#16a34a]/25', dot: 'bg-[#16a34a] dark:bg-[#22c55e]' },
-  signed: { label: 'Signed', cls: 'bg-[#16a34a]/10 dark:bg-[#22c55e]/10 text-[#15803d] dark:text-[#22c55e] border-[#16a34a]/25', dot: 'bg-[#16a34a] dark:bg-[#22c55e]' },
-  viewed: { label: 'Viewed', cls: 'bg-[#a93bb5]/10 dark:bg-[#ff63f9]/12 text-[#9333ea] dark:text-[#e879f9] border-[#a93bb5]/25', dot: 'bg-[#a93bb5] dark:bg-[#e879f9]' },
-  pending: { label: 'Waiting', cls: 'bg-black/[0.04] dark:bg-white/[0.05] text-soft border-line', dot: 'bg-soft' },
-  declined: { label: 'Declined', cls: 'bg-[#dc2626]/10 text-[#dc2626] dark:text-[#ef4444] border-[#dc2626]/25', dot: 'bg-[#dc2626] dark:bg-[#ef4444]' },
-  voided: { label: 'Voided', cls: 'bg-black/[0.04] dark:bg-white/[0.05] text-soft border-line', dot: 'bg-soft' },
-  expired: { label: 'Expired', cls: 'bg-[#dc2626]/10 text-[#dc2626] dark:text-[#ef4444] border-[#dc2626]/25', dot: 'bg-[#dc2626] dark:bg-[#ef4444]' },
+const STATUS_STYLE: Record<string, { label: string; text: string; dot: string }> = {
+  draft: { label: 'Draft', text: 'text-soft', dot: 'bg-zinc-400' },
+  sent: { label: 'Sent', text: 'text-muted', dot: 'bg-[#c084fc]' },
+  in_progress: { label: 'In Progress', text: 'text-muted', dot: 'bg-amber-400' },
+  completed: { label: 'Completed', text: 'text-muted', dot: 'bg-emerald-500' },
+  signed: { label: 'Signed', text: 'text-muted', dot: 'bg-emerald-500' },
+  viewed: { label: 'Viewed', text: 'text-muted', dot: 'bg-[#ff63f9]' },
+  pending: { label: 'Waiting', text: 'text-soft', dot: 'bg-zinc-500' },
+  declined: { label: 'Declined', text: 'text-red-400', dot: 'bg-red-500' },
+  voided: { label: 'Voided', text: 'text-soft', dot: 'bg-zinc-500' },
+  expired: { label: 'Expired', text: 'text-red-400', dot: 'bg-red-500' },
 };
 
+/** Intentional pxxl.app typographic status indicator — crisp dot + label, zero pastel capsule trash */
 export function StatusBadge({ status }: { status: EnvStatus | string }) {
   const s = STATUS_STYLE[status] || STATUS_STYLE.draft;
   return (
-    <span className={clsx('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap', s.cls)}>
-      <span className={clsx('h-1.5 w-1.5 rounded-full', s.dot)} />
+    <span className={clsx('inline-flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap', s.text)}>
+      <span className={clsx('h-1.5 w-1.5 rounded-full shrink-0', s.dot)} />
       {s.label}
     </span>
+  );
+}
+
+/**
+ * Exact pxxl.app intentional beveled folder card — recessed tray, subtly tilted paper sheets
+ * peeking from the upper-right pocket, beveled diagonal folder tab lip, and clean dot footer.
+ */
+export function PxxlFolderCard({
+  title,
+  previewLabel,
+  previewMeta,
+  footerIcon,
+  footerText,
+  statusDot = 'bg-[#c084fc]',
+  statusTime,
+  onClick,
+  actions,
+}: {
+  title: string;
+  previewLabel?: string;
+  previewMeta?: string;
+  footerIcon?: ReactNode;
+  footerText: string;
+  statusDot?: string;
+  statusTime?: string;
+  onClick?: () => void;
+  actions?: ReactNode;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      className={clsx(
+        'group relative rounded-[18px] p-[6px] transition-all duration-200 select-none',
+        'bg-[#161619] light:bg-[#ebe6ef] border border-white/[0.06] light:border-[#ded6e5]',
+        onClick && 'cursor-pointer hover:border-[#a342a0]/45'
+      )}
+    >
+      {/* Inner recessed folder pocket */}
+      <div className="relative rounded-[13px] overflow-hidden bg-[#1e1d22] light:bg-[#f4eff7] pt-11">
+        {/* Stacked document paper sheets peeking out from behind folder lip */}
+        <div className="pointer-events-none absolute right-3.5 top-2.5 w-[44%] h-[68px]">
+          <div className="absolute inset-0 translate-y-1 translate-x-1 rotate-[4deg] rounded-md bg-[#2c2a30] light:bg-[#ece6c8] border border-white/[0.06] light:border-black/[0.06]" />
+          <div className="absolute inset-0 rotate-[1.5deg] rounded-md bg-[#34303a] light:bg-[#f8f2d4] border border-white/[0.08] light:border-black/[0.08] px-2.5 py-2 transition-transform duration-200 group-hover:-translate-y-1">
+            <div className="text-[9px] font-semibold text-white/75 light:text-zinc-800 truncate">
+              {previewLabel || title}
+            </div>
+            <div className="mt-1 space-y-1">
+              <div className="h-[3px] w-4/5 rounded-full bg-white/15 light:bg-zinc-600/25" />
+              <div className="h-[3px] w-3/5 rounded-full bg-[#ff63f9]/35 light:bg-[#a342a0]/30" />
+            </div>
+            {previewMeta && (
+              <div className="mt-1.5 text-[7.5px] text-white/40 light:text-zinc-500 truncate">{previewMeta}</div>
+            )}
+          </div>
+        </div>
+
+        {/* Action controls tucked neatly in top-left pocket on hover */}
+        {actions && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute left-2.5 top-2.5 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+          >
+            {actions}
+          </div>
+        )}
+
+        {/* Beveled folder tab lip (left tab higher, diagonal notch down to right shelf) */}
+        <div className="relative z-10">
+          <div className="flex items-end">
+            <div className="h-5 w-[52%] rounded-tl-[11px] bg-[#101013] light:bg-[#ffffff]" />
+            <svg viewBox="0 0 28 20" className="h-5 w-7 -ml-[1px] shrink-0 fill-[#101013] light:fill-[#ffffff]" preserveAspectRatio="none">
+              <path d="M0 0 C6 0, 10 2, 14 10 C18 18, 22 20, 28 20 L0 20 Z" />
+            </svg>
+            <div className="flex-1 h-0" />
+          </div>
+
+          {/* Front folder face */}
+          <div className="bg-[#101013] light:bg-[#ffffff] rounded-b-[12px] rounded-tr-[10px] px-4 pt-1 pb-3.5 -mt-[1px]">
+            <h3 className="text-[14.5px] font-semibold tracking-[-0.015em] text-fg truncate">
+              {title}
+            </h3>
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-soft">
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                {footerIcon}
+                <span className="truncate">{footerText}</span>
+              </span>
+              {statusTime && (
+                <span className="inline-flex items-center gap-1.5 shrink-0 text-soft">
+                  <span className={clsx('h-1.5 w-1.5 rounded-full', statusDot)} />
+                  <span>{statusTime}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

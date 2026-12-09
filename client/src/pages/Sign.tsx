@@ -3,10 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import {
-  AlertTriangle, ArrowDown, Check, CheckCircle2, Download, FileCheck2, FileText, Flag, KeyRound, Loader2,
-  Paperclip, PenLine, ShieldCheck, UserCheck, XCircle,
+  AlertTriangle, ArrowDown, Award, Check, CheckCircle2, Download, FileText, Flag, KeyRound,
+  Loader2, Minus, Moon, Paperclip, PenLine, Plus, ShieldCheck, Sun, UserCheck, XCircle,
 } from 'lucide-react';
 import { api, ApiError, FIELD_META, fmtDate, type AttachmentRow, type BundleDocument, type Field, type Recipient } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { PdfPages } from '../components/PdfPages';
 import { SignaturePad } from '../components/SignaturePad';
 import { BrandLogo, Modal, Spinner, StatusBadge } from '../components/ui';
@@ -29,9 +30,11 @@ interface SignPayload {
 
 export default function Sign() {
   const { token = '' } = useParams();
+  const { theme, setTheme } = useAuth();
   const [data, setData] = useState<SignPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [zoom, setZoom] = useState(1);
 
   // Access code / 2FA OTP gates
   const [gate, setGate] = useState<{ mode: 'code' | 'otp'; title: string; sender: string; maskedEmail?: string } | null>(null);
@@ -69,14 +72,14 @@ export default function Sign() {
       setAuthHdrs(hdrs);
 
       const init: Record<string, string> = {};
-      const today = new Date().toLocaleDateString();
+      const today = new Date().toLocaleDateString('en-AU');
       for (const f of res.fields) {
         if (f.value != null) init[f.id] = f.value;
         else if (f.mine) {
           if (f.type === 'date') init[f.id] = today;
           else if (f.type === 'name') init[f.id] = res.recipient.name;
           else if (f.type === 'email') init[f.id] = res.recipient.email;
-          else if (f.type === 'stamp') init[f.id] = f.label || 'APPROVED - PINK TAX ACCOUNTING';
+          else if (f.type === 'stamp') init[f.id] = f.label || 'APPROVED - PINK ACCOUNTING';
         }
       }
       setValues(init);
@@ -120,6 +123,7 @@ export default function Sign() {
   };
   const missing = useMemo(() => requiredFields.filter((f) => !isFilled(f)), [requiredFields, values, attachments]);
   const completedCount = requiredFields.length - missing.length;
+  const pct = requiredFields.length ? Math.round((completedCount / requiredFields.length) * 100) : 100;
 
   const jumpToNext = () => {
     const target = missing[0] || myFields[0];
@@ -178,7 +182,7 @@ export default function Sign() {
         method: 'POST', headers: authHdrs, body: { consent, values, signature: savedSig },
       });
       setDone({ completed: r.completed });
-      toast.success(r.completed ? 'Bundle completed & sealed!' : 'Signature submitted!');
+      toast.success(r.completed ? 'Document signed and sealed' : 'Signature submitted');
       load(authHdrs);
     } catch (e: any) { toast.error(e.message); }
     finally { setSubmitting(false); }
@@ -197,11 +201,11 @@ export default function Sign() {
   };
 
   const submitRejectDoc = async () => {
-    if (!rejectDoc || !rejectDocReason.trim()) { toast.error('Please enter why this document needs changes'); return; }
+    if (!rejectDoc || !rejectDocReason.trim()) { toast.error('Please enter a reason'); return; }
     setSubmitting(true);
     try {
       await api(`/sign/${token}/reject-document`, { method: 'POST', headers: authHdrs, body: { doc_id: rejectDoc.id, reason: rejectDocReason } });
-      toast.success(`Flagged "${rejectDoc.title}" — your accountant has been notified`);
+      toast.success(`Flagged "${rejectDoc.title}"`);
       setRejectDoc(null);
       setRejectDocReason('');
       load(authHdrs);
@@ -216,37 +220,41 @@ export default function Sign() {
       await api(`/sign/${token}/reassign`, { method: 'POST', headers: authHdrs, body: reassignForm });
       setReassignOpen(false);
       setDone({ completed: false, reassigned: true });
-      toast.success(`Reassigned to ${reassignForm.name}`);
+      toast.success(`Delegated to ${reassignForm.name}`);
     } catch (err: any) { toast.error(err.message); }
     finally { setSubmitting(false); }
   };
 
-  const downloadSigned = async () => {
-    const res = await fetch(`/api/sign/${token}/download`, { headers: authHdrs });
-    if (!res.ok) { toast.error('Could not download signed PDF'); return; }
+  const downloadFile = async (endpoint: 'original' | 'download' | 'certificate', filename: string) => {
+    const res = await fetch(`/api/sign/${token}/${endpoint}`, { headers: authHdrs });
+    if (!res.ok) { toast.error('Could not download file'); return; }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `${data?.envelope.title || 'document'} (signed).pdf`; a.click();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  if (loading) return <div className="min-h-screen bg-dash grid place-items-center text-fg"><Spinner size={24} /></div>;
+  if (loading) return <div className="min-h-screen bg-[var(--bg)] grid place-items-center text-fg"><Spinner size={24} /></div>;
 
-  // 2FA OTP / Access Code Security Gate (FuseSign Standard Security)
+  // 2FA OTP / Access Code Security Gate
   if (gate) {
     return (
       <div className="min-h-screen bg-[var(--bg)] grid place-items-center p-6 text-fg">
         <div className="w-full max-w-[440px] rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-7 space-y-5">
           <BrandLogo />
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[#ff63f9] text-xs font-medium mb-1">
+            <div className="inline-flex items-center gap-1.5 text-[#c084fc] text-xs font-medium mb-1">
               {gate.mode === 'otp' ? <ShieldCheck size={14} /> : <KeyRound size={14} />}
-              {gate.mode === 'otp' ? '2FA Verification Required' : 'Access Code Required'}
+              {gate.mode === 'otp' ? 'Verification Required' : 'Access Code Required'}
             </div>
             <h1 className="text-lg font-medium">{gate.title}</h1>
             <p className="text-xs text-soft mt-1">
               {gate.mode === 'otp'
-                ? `${gate.sender} requires a one-time 6-digit security code sent to ${gate.maskedEmail} before opening this bundle.`
-                : `${gate.sender} protected this signing pack with an access code.`}
+                ? `${gate.sender} requires a 6-digit verification code sent to ${gate.maskedEmail}.`
+                : `${gate.sender} protected this document with an access code.`}
             </p>
           </div>
 
@@ -271,7 +279,7 @@ export default function Sign() {
                 {gate.mode === 'otp' && (
                   <button type="button" onClick={sendOtp} className="btn-secondary btn-sm">Resend</button>
                 )}
-                <button type="submit" className="btn-primary flex-1 h-10 text-xs">Verify &amp; Unlock Bundle</button>
+                <button type="submit" className="btn-primary flex-1 h-10 text-xs">Verify &amp; Open</button>
               </div>
             </form>
           )}
@@ -283,10 +291,10 @@ export default function Sign() {
   if (done?.reassigned) {
     return (
       <div className="min-h-screen bg-[var(--bg)] grid place-items-center p-6 text-fg">
-        <div className="card max-w-md p-8 text-center space-y-3">
-          <UserCheck size={28} className="mx-auto text-success" />
-          <h1 className="text-lg font-medium">Bundle reassigned</h1>
-          <p className="text-xs text-soft">We’ve sent a fresh signing link to {reassignForm.name} ({reassignForm.email}) and logged the delegation in the audit trail.</p>
+        <div className="w-full max-w-md rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-8 text-center space-y-3">
+          <UserCheck size={28} className="mx-auto text-emerald-500" />
+          <h1 className="text-lg font-medium">Signing Delegated</h1>
+          <p className="text-xs text-soft">A fresh signing link has been sent to {reassignForm.name} ({reassignForm.email}).</p>
         </div>
       </div>
     );
@@ -295,260 +303,407 @@ export default function Sign() {
   if (err || !data) {
     return (
       <div className="min-h-screen bg-[var(--bg)] grid place-items-center p-6 text-fg">
-        <div className="card max-w-md p-8 text-center space-y-4">
+        <div className="w-full max-w-md rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-8 text-center space-y-4">
           <AlertTriangle size={26} className="mx-auto text-danger" />
           <h1 className="text-lg font-medium">Unable to open signing link</h1>
           <p className="text-xs text-soft">{err || 'This link may have expired or been replaced.'}</p>
-          <Link to="/" className="btn-secondary btn-sm inline-flex">Back to Pink Tax Accounting</Link>
+          <Link to="/login" className="btn-secondary btn-sm inline-flex">Return to Pink Accounting</Link>
         </div>
       </div>
     );
   }
 
-  const { envelope, recipient, canAct, owner, documents, branding } = data;
+  const { envelope, recipient, canAct, owner, documents, recipients, branding } = data;
   const verb = recipient.role === 'approver' ? 'Approve' : recipient.role === 'viewer' ? 'Acknowledge' : 'Finish & Sign';
-  const btnStyle = branding?.buttonColor ? { backgroundColor: branding.buttonColor } : undefined;
+  const safeTitle = envelope.title.replace(/[^\w\- ]+/g, '').trim() || 'document';
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-fg">
-      {/* Crisp Client Portal Header — Pink Accounting logo + neat single-row actions */}
-      <header
-        className="sticky top-0 z-30 h-16 border-b border-line bg-[var(--bg-secondary)] dark:bg-[#0d0d0d] px-4 sm:px-6 flex items-center gap-4"
-        style={branding?.bannerColor && branding.bannerColor !== '#141416' ? { backgroundColor: branding.bannerColor } : undefined}
-      >
-        {branding?.logo ? (
-          <img src={branding.logo} alt={owner.company || 'Pink Accounting'} className="h-7 max-w-[140px] object-contain shrink-0" />
-        ) : (
-          <BrandLogo compact />
-        )}
-        <div className="h-5 w-px bg-line shrink-0 hidden sm:block" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-medium text-[14.5px] text-fg truncate">{envelope.title}</h1>
-            <StatusBadge status={envelope.status} />
-          </div>
-          <div className="text-[11.5px] text-soft truncate">
-            {recipient.name} · {recipient.email}
-          </div>
+      {/* Seamless pxxl.app Shell Topbar (blends directly into #000000 dark / #f7f4f8 light — zero harsh white stripe) */}
+      <header className="sticky top-0 z-30 h-16 bg-[var(--bg)] px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          {branding?.logo ? (
+            <img src={branding.logo} alt={owner.company || 'Pink Accounting'} className="h-7 max-w-[140px] object-contain shrink-0" />
+          ) : (
+            <BrandLogo compact />
+          )}
+          <span className="h-5 w-px bg-line shrink-0 hidden sm:block" />
+          <h1 className="text-[14px] font-medium text-fg truncate">{envelope.title}</h1>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {canAct && envelope.signing_mode === 'whole' && recipient.role === 'signer' && (
-            <button onClick={() => { setPadDraft(null); setPadModal({ fieldId: '__whole__', kind: 'signature' }); }} className="btn-secondary btn-sm">
-              <PenLine size={13} /> {savedSig ? 'Signature Ready' : 'Adopt Signature'}
+          {/* Clean Zoom Controls */}
+          <div className="hidden md:flex items-center rounded-lg border border-line bg-[var(--dashboard-page-bg)] p-0.5">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))}
+              className="grid h-7 w-7 place-items-center rounded-md text-soft hover:text-fg transition"
+              title="Zoom out"
+            >
+              <Minus size={13} />
             </button>
-          )}
-          {canAct && myFields.length > 0 && (
-            <button onClick={jumpToNext} className="btn-secondary btn-sm">
-              <ArrowDown size={13} />
-              {missing.length > 0 ? `Next (${completedCount}/${requiredFields.length})` : 'All Complete'}
+            <button
+              type="button"
+              onClick={() => setZoom(1)}
+              className="px-2 text-[11.5px] font-medium tabular-nums text-muted hover:text-fg"
+              title="Reset zoom"
+            >
+              {Math.round(zoom * 100)}%
             </button>
-          )}
-          {canAct && envelope.allow_reassign && (
-            <button onClick={() => setReassignOpen(true)} className="btn-ghost btn-sm hidden md:inline-flex">
-              <UserCheck size={13} /> Delegate
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}
+              className="grid h-7 w-7 place-items-center rounded-md text-soft hover:text-fg transition"
+              title="Zoom in"
+            >
+              <Plus size={13} />
             </button>
-          )}
-          {canAct && (
-            <>
-              <button onClick={() => setDeclineOpen(true)} className="btn-ghost btn-sm text-danger hover:bg-danger/10">Decline</button>
-              <button onClick={finish} disabled={submitting} className="btn-primary btn-sm" style={btnStyle}>
-                {submitting ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} {verb}
-              </button>
-            </>
-          )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => downloadFile(envelope.status === 'completed' ? 'download' : 'original', envelope.status === 'completed' ? `${safeTitle} (signed).pdf` : `${safeTitle}.pdf`)}
+            className="btn-secondary btn-sm"
+            title={envelope.status === 'completed' ? 'Download Signed PDF' : 'Download Original PDF'}
+          >
+            <Download size={13} />
+            <span className="hidden sm:inline">{envelope.status === 'completed' ? 'Signed PDF' : 'Download'}</span>
+          </button>
+
           {envelope.status === 'completed' && (
-            <button onClick={downloadSigned} className="btn-primary btn-sm" style={btnStyle}>
-              <Download size={13} /> Download Signed PDF
+            <button
+              type="button"
+              onClick={() => downloadFile('certificate', `${safeTitle} - Certificate of Completion.pdf`)}
+              className="btn-secondary btn-sm hidden sm:inline-flex"
+            >
+              <Award size={13} /> Certificate
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            className="btn-icon"
+            title="Switch theme"
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
         </div>
       </header>
 
-      {/* Multi-Document Navigation Strip */}
-      {documents.length > 1 && (
-        <div className="sticky top-16 z-20 border-b border-line bg-[var(--bg)] px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto">
-          <span className="text-[11px] font-medium text-soft shrink-0">{documents.length} Documents</span>
-          {documents.map((d) => (
-            <div key={d.id} className="inline-flex items-center rounded-md border border-line bg-[var(--bg-secondary)] dark:bg-white/[0.05] overflow-hidden shrink-0">
-              <button
-                onClick={() => pageEls.current[d.start_page]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="inline-flex items-center gap-1.5 hover:bg-black/[0.04] dark:hover:bg-white/[0.08] px-2.5 py-1 text-[11.5px] text-fg whitespace-nowrap transition"
-              >
-                <FileText size={12} className="text-soft" />
-                <span>{d.order_index}. {d.title}</span>
-                <span className={clsx('text-[10px] uppercase', d.action_type === 'view' ? 'text-info' : 'text-[#a93bb5] dark:text-[#ff63f9]')}>{d.action_type}</span>
-                {d.rejected_reason && <span className="rounded bg-danger/15 px-1.5 py-0.5 text-[9.5px] text-danger" title={d.rejected_reason}>Flagged</span>}
-              </button>
-              {canAct && envelope.rejection_mode === 'by_document' && !d.rejected_reason && (
+      {/* Main Two-Pane Workspace (pxxl.app left matte rail + inset rounded document canvas) */}
+      <div className="flex-1 flex flex-col lg:flex-row gap-3 px-2.5 sm:px-3 pb-3 min-h-0">
+        {/* Left FuseSign Control & Bundle Sidebar */}
+        <aside className="w-full lg:w-[310px] shrink-0 flex flex-col gap-3">
+          {/* Status & Progress Panel */}
+          <div className="rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-4 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <StatusBadge status={envelope.status} />
+              <span className="text-[11.5px] text-soft tabular-nums">
+                {envelope.page_count} {envelope.page_count === 1 ? 'page' : 'pages'}
+              </span>
+            </div>
+
+            {done && !done.reassigned && (
+              <div className={clsx(
+                'rounded-lg border px-3 py-2.5 text-[12px] flex items-start gap-2',
+                done.declined
+                  ? 'bg-red-500/8 border-red-500/20 text-red-400'
+                  : 'bg-emerald-500/8 border-emerald-500/20 text-emerald-400'
+              )}>
+                {done.declined ? <XCircle size={15} className="shrink-0 mt-0.5" /> : <CheckCircle2 size={15} className="shrink-0 mt-0.5" />}
+                <span>
+                  {done.declined
+                    ? 'Document declined. Pink Accounting has been notified.'
+                    : done.completed
+                    ? 'Completed and sealed. Your signed PDF and Certificate of Completion are ready.'
+                    : 'Your signature has been recorded.'}
+                </span>
+              </div>
+            )}
+
+            {!canAct && !done && (
+              <div className="rounded-lg bg-[var(--frame-inner)] px-3 py-2.5 text-[12px] text-muted">
+                {envelope.status === 'completed'
+                  ? `Completed ${fmtDate(envelope.completed_at)}.`
+                  : envelope.status === 'voided'
+                  ? `Voided${envelope.void_reason ? `: ${envelope.void_reason}` : ''}.`
+                  : envelope.status === 'declined'
+                  ? 'This document bundle was declined.'
+                  : recipient.status === 'signed'
+                  ? 'You have signed. Waiting on remaining recipients.'
+                  : 'Waiting on an earlier signer in the signing order.'}
+              </div>
+            )}
+
+            {canAct && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="text-muted">Required fields</span>
+                  <span className="font-medium text-fg tabular-nums">{completedCount} / {requiredFields.length}</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-white/[0.06] light:bg-black/[0.06] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${pct}%`,
+                      background: 'linear-gradient(90deg, #a342a0 0%, #ff63f9 100%)',
+                    }}
+                  />
+                </div>
+
+                {myFields.length > 0 && (
+                  <button type="button" onClick={jumpToNext} className="btn-secondary btn-sm w-full justify-center">
+                    <ArrowDown size={13} />
+                    {missing.length > 0 ? `Jump to next field (${missing.length} left)` : 'Review completed fields'}
+                  </button>
+                )}
+
+                {envelope.signing_mode === 'whole' && recipient.role === 'signer' && (
+                  <button
+                    type="button"
+                    onClick={() => { setPadDraft(null); setPadModal({ fieldId: '__whole__', kind: 'signature' }); }}
+                    className="btn-secondary btn-sm w-full justify-center"
+                  >
+                    <PenLine size={13} /> {savedSig ? 'Update Signature' : 'Adopt Signature'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {envelope.status === 'completed' && (
+              <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => { setRejectDoc(d); setRejectDocReason(''); }}
-                  title={`Reject "${d.title}"`}
-                  className="px-2 py-1 text-soft hover:text-danger hover:bg-danger/10 border-l border-line transition"
+                  onClick={() => downloadFile('download', `${safeTitle} (signed).pdf`)}
+                  className="btn-primary btn-sm w-full justify-center"
                 >
-                  <Flag size={11} />
+                  <Download size={13} /> Download Signed PDF
                 </button>
+                <button
+                  type="button"
+                  onClick={() => downloadFile('certificate', `${safeTitle} - Certificate of Completion.pdf`)}
+                  className="btn-secondary btn-sm w-full justify-center"
+                >
+                  <Award size={13} /> Certificate of Completion
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* FuseSign Bundle Documents List */}
+          <div className="rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-medium text-fg">Documents</span>
+              <span className="text-[11px] text-soft tabular-nums">{documents.length || 1}</span>
+            </div>
+            <div className="space-y-1.5">
+              {(documents.length > 0
+                ? documents
+                : [{ id: envelope.id, title: envelope.title, start_page: 1, page_count: envelope.page_count, action_type: 'sign', order_index: 1 } as BundleDocument]
+              ).map((d) => (
+                <div
+                  key={d.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-[var(--frame-inner)] px-3 py-2 hover:bg-white/[0.06] light:hover:bg-black/[0.04] transition"
+                >
+                  <button
+                    type="button"
+                    onClick={() => pageEls.current[d.start_page]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                  >
+                    <FileText size={14} className="text-soft shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12.5px] font-medium text-fg truncate">{d.title}</div>
+                      <div className="text-[11px] text-soft flex items-center gap-1.5">
+                        <span>{d.page_count}p</span>
+                        <span>·</span>
+                        <span className={d.action_type === 'view' ? 'text-muted' : 'text-[#c084fc] light:text-[#8b2f88]'}>
+                          {d.action_type === 'view' ? 'View only' : 'Sign'}
+                        </span>
+                        {d.rejected_reason && <span className="text-red-400">· Flagged</span>}
+                      </div>
+                    </div>
+                  </button>
+                  {canAct && envelope.rejection_mode === 'by_document' && !d.rejected_reason && (
+                    <button
+                      type="button"
+                      onClick={() => { setRejectDoc(d); setRejectDocReason(''); }}
+                      title={`Flag "${d.title}"`}
+                      className="btn-icon !h-7 !w-7 hover:!text-danger shrink-0"
+                    >
+                      <Flag size={12} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Sender Note & Bundle Metadata */}
+          <div className="rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-4 space-y-3">
+            {envelope.message && (
+              <div className="rounded-lg bg-[var(--frame-inner)] px-3 py-2.5 text-[12px] text-muted leading-relaxed whitespace-pre-line border-l-2 border-[#a342a0]">
+                {envelope.message}
+              </div>
+            )}
+
+            <div className="space-y-2 text-[12px]">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-soft">Prepared by</span>
+                <span className="text-fg font-medium truncate">{owner.name}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-soft">Practice</span>
+                <span className="text-muted truncate">{owner.company || 'Pink Accounting'}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-soft">Recipient</span>
+                <span className="text-muted truncate">{recipient.name}</span>
+              </div>
+              {envelope.due_at && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-soft">Due date</span>
+                  <span className="text-muted">{fmtDate(envelope.due_at)}</span>
+                </div>
+              )}
+              {recipients.length > 1 && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-soft">Recipients</span>
+                  <span className="text-muted">{recipients.filter((r) => r.status === 'signed').length} / {recipients.length} signed</span>
+                </div>
               )}
             </div>
-          ))}
-        </div>
-      )}
-
-      {done && !done.reassigned && (
-        <div className={clsx('border-b px-6 py-3 text-xs flex items-center justify-center gap-2', done.declined ? 'bg-danger/10 border-danger/25 text-danger' : 'bg-success/10 border-success/25 text-success')}>
-          {done.declined ? <XCircle size={16} /> : <CheckCircle2 size={16} />}
-          <span>
-            {done.declined
-              ? 'You declined this bundle. The accounting firm has been notified.'
-              : done.completed
-              ? 'All parties have signed! Your final sealed PDF with Certificate of Completion is ready to download.'
-              : 'Your signature has been recorded and the next recipient has been notified.'}
-          </span>
-        </div>
-      )}
-
-      {!canAct && !done && (
-        <div className="border-b border-line bg-surface px-6 py-2.5 text-center text-xs text-muted">
-          {envelope.status === 'completed'
-            ? `Completed on ${fmtDate(envelope.completed_at)}. Download your sealed copy above.`
-            : envelope.status === 'voided'
-            ? `This bundle was voided${envelope.void_reason ? `: "${envelope.void_reason}"` : ''}.`
-            : envelope.status === 'declined'
-            ? 'This bundle was declined.'
-            : recipient.status === 'signed'
-            ? 'You have completed your part. Waiting on remaining recipients.'
-            : 'It is not your turn to sign yet.'}
-        </div>
-      )}
-
-      {envelope.message && canAct && (
-        <div className="max-w-[860px] w-full mx-auto mt-4 px-4">
-          <div className="card px-4 py-3 text-xs text-muted flex items-start gap-2.5">
-            <FileCheck2 size={15} className="text-[#ff63f9] shrink-0 mt-0.5" />
-            <div><span className="text-fg font-medium">Note from {owner.company || owner.name}: </span><span className="whitespace-pre-line">{envelope.message}</span></div>
           </div>
-        </div>
-      )}
 
-      {/* PDF Canvas with interactive fields */}
-      <main className="flex-1 overflow-y-auto pb-28">
-        <PdfPages
-          url={`/api/sign/${token}/file`}
-          headers={authHdrs}
-          maxWidth={860}
-          onPageRef={(p, el) => { pageEls.current[p] = el; }}
-          overlay={(page) =>
-            data.fields
-              .filter((f) => f.page === page)
-              .map((f) => {
-                const mine = f.mine && canAct;
-                const val = values[f.id] ?? f.value ?? '';
-                const c = recipient.color || '#ff63f9';
-                const filled = isFilled(f);
-                const att = attachments.find((a) => a.field_id === f.id);
+          {/* Single Intentional Execution Block (no duplicate bottom bar) */}
+          {canAct && (
+            <div className="rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-4 space-y-3.5 lg:mt-auto">
+              <label className="flex items-start gap-2.5 text-[11.5px] leading-snug text-muted cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#a342a0] rounded shrink-0"
+                />
+                <span>I agree to execute electronically under the Australian ETA 1999.</span>
+              </label>
 
-                if (!mine) {
-                  if (!val && !att) return null;
+              <button type="button" onClick={finish} disabled={submitting} className="btn-primary w-full h-10 text-[13px]">
+                {submitting ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                <span>{verb}</span>
+              </button>
+
+              <div className="flex items-center justify-between pt-0.5 text-[12px]">
+                {envelope.allow_reassign ? (
+                  <button type="button" onClick={() => setReassignOpen(true)} className="inline-flex items-center gap-1.5 text-soft hover:text-fg transition">
+                    <UserCheck size={13} /> Delegate
+                  </button>
+                ) : <span />}
+                <button type="button" onClick={() => setDeclineOpen(true)} className="text-soft hover:text-red-400 transition">
+                  Decline
+                </button>
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Right Inset Rounded Document Canvas (exact pxxl.app surface) */}
+        <main className="flex-1 min-w-0 rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-transparent light:border-line overflow-y-auto px-3 sm:px-6 py-6">
+          <PdfPages
+            url={`/api/sign/${token}/file`}
+            headers={authHdrs}
+            maxWidth={Math.round(820 * zoom)}
+            onPageRef={(p, el) => { pageEls.current[p] = el; }}
+            overlay={(page) =>
+              data.fields
+                .filter((f) => f.page === page)
+                .map((f) => {
+                  const mine = f.mine && canAct;
+                  const val = values[f.id] ?? f.value ?? '';
+                  const accent = '#a342a0';
+                  const filled = isFilled(f);
+                  const att = attachments.find((a) => a.field_id === f.id);
+
+                  if (!mine) {
+                    if (!val && !att) return null;
+                    return (
+                      <div key={f.id} className="absolute flex items-center overflow-hidden pointer-events-none"
+                        style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}>
+                        {f.type === 'signature' || f.type === 'initials' ? <img src={val} className="w-full h-full object-contain" />
+                          : f.type === 'checkbox' ? (val === 'true' ? <Check size={14} className="text-black mx-auto stroke-[3]" /> : null)
+                          : f.type === 'stamp' ? <div className="w-full h-full grid place-items-center border border-[#a342a0] bg-[#faf2fa] text-[#732373] font-bold text-[10px] px-1 truncate">{val}</div>
+                          : <span className="text-[12px] text-black px-1 truncate">{val || att?.original_name}</span>}
+                      </div>
+                    );
+                  }
+
                   return (
-                    <div key={f.id} className="absolute flex items-center overflow-hidden pointer-events-none"
-                      style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}>
-                      {f.type === 'signature' || f.type === 'initials' ? <img src={val} className="w-full h-full object-contain" />
-                        : f.type === 'checkbox' ? (val === 'true' ? <Check size={14} className="text-black mx-auto stroke-[3]" /> : null)
-                        : f.type === 'stamp' ? <div className="w-full h-full grid place-items-center border border-[#943d92] bg-[#faf2fa] text-[#732373] font-bold text-[10px] px-1 truncate">{val}</div>
-                        : <span className="text-[12px] text-black px-1 truncate">{val || att?.original_name}</span>}
+                    <div
+                      key={f.id}
+                      ref={(el) => { fieldEls.current[f.id] = el; }}
+                      className={clsx('absolute rounded-[5px] flex items-center transition-shadow', !filled && f.required && 'shadow-[0_0_0_2px_rgba(163,66,160,0.35)]')}
+                      style={{
+                        left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%`,
+                        background: filled ? 'rgba(255,255,255,0.95)' : 'rgba(163,66,160,0.12)',
+                        border: `1.5px solid ${filled ? '#22c55e' : accent}`,
+                      }}
+                    >
+                      {(f.type === 'signature' || f.type === 'initials') && (
+                        <button type="button" onClick={() => openPad(f)} className="w-full h-full flex items-center justify-center gap-1.5 px-2 text-[11.5px] font-semibold text-[#18121e] hover:bg-white/75 transition cursor-pointer">
+                          {val ? <img src={val} className="max-w-full max-h-full object-contain" /> : <><PenLine size={12} className="text-[#a342a0] shrink-0" /><span className="truncate">{f.label || (f.type === 'initials' ? 'Initial' : 'Click to sign')}</span></>}
+                        </button>
+                      )}
+
+                      {f.type === 'attachment' && (
+                        <label className="w-full h-full flex items-center justify-center gap-1.5 px-2 text-[11px] font-medium text-[#18121e] cursor-pointer truncate">
+                          <Paperclip size={12} style={{ color: filled ? '#16a34a' : accent }} className="shrink-0" />
+                          <span className="truncate">{att ? att.original_name : (f.label || 'Upload attachment')}</span>
+                          <input type="file" className="hidden" onChange={(e) => uploadAttachment(f.id, f.label, e.target.files?.[0])} />
+                        </label>
+                      )}
+
+                      {f.type === 'stamp' && (
+                        <button type="button" onClick={() => setValues((v) => ({ ...v, [f.id]: v[f.id] ? '' : (f.label || 'APPROVED - PINK ACCOUNTING') }))}
+                          className="w-full h-full grid place-items-center text-[10.5px] font-bold tracking-wide text-[#732373] px-1 truncate cursor-pointer">
+                          {val || 'Click to apply stamp'}
+                        </button>
+                      )}
+
+                      {f.type === 'checkbox' && (
+                        <button type="button" onClick={() => setValues((v) => ({ ...v, [f.id]: val === 'true' ? 'false' : 'true' }))} className="w-full h-full grid place-items-center bg-white/90 text-black cursor-pointer">
+                          {val === 'true' && <Check size={14} className="stroke-[3]" />}
+                        </button>
+                      )}
+
+                      {f.type === 'radio' && (
+                        <div className="w-full h-full flex items-center justify-around bg-white/95 px-1.5 text-[11px] text-black">
+                          {(f.options || 'Yes, No').split(',').map((o) => o.trim()).filter(Boolean).map((opt) => (
+                            <label key={opt} className="inline-flex items-center gap-1 cursor-pointer">
+                              <input type="radio" name={f.id} checked={val === opt} onChange={() => setValues((v) => ({ ...v, [f.id]: opt }))} className="accent-[#a342a0]" />
+                              <span>{opt}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      {f.type === 'dropdown' && (
+                        <select value={val} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))} className="w-full h-full bg-white/95 text-black text-[12px] px-1.5 outline-none">
+                          <option value="">{f.label || 'Select'}</option>
+                          {f.options.split(',').map((o) => o.trim()).filter(Boolean).map((o) => <option key={o} value={o}>{o}</option>)}
+                        </select>
+                      )}
+
+                      {!['signature', 'initials', 'checkbox', 'dropdown', 'radio', 'stamp', 'attachment'].includes(f.type) && (
+                        <input value={val} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))} placeholder={f.label || FIELD_META[f.type].label}
+                          className="w-full h-full bg-white/95 text-black text-[12px] px-2 outline-none placeholder:text-black/45" />
+                      )}
                     </div>
                   );
-                }
-
-                return (
-                  <div
-                    key={f.id}
-                    ref={(el) => { fieldEls.current[f.id] = el; }}
-                    className={clsx('absolute rounded-[4px] flex items-center', !filled && f.required && 'ring-2 ring-[#ff63f9]/80')}
-                    style={{
-                      left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%`,
-                      background: filled ? 'rgba(255,255,255,0.92)' : `${c}26`,
-                      border: `1.5px solid ${filled ? '#22c55e' : c}`,
-                    }}
-                  >
-                    {(f.type === 'signature' || f.type === 'initials') && (
-                      <button type="button" onClick={() => openPad(f)} className="w-full h-full flex items-center justify-center gap-1.5 px-1.5 text-[11px] font-semibold text-black hover:bg-white/60 transition cursor-pointer">
-                        {val ? <img src={val} className="max-w-full max-h-full object-contain" /> : <><PenLine size={12} style={{ color: c }} /><span className="truncate">{f.label || (f.type === 'initials' ? 'Initial' : 'Click to sign')}</span></>}
-                      </button>
-                    )}
-
-                    {f.type === 'attachment' && (
-                      <label className="w-full h-full flex items-center justify-center gap-1.5 px-2 text-[11px] font-medium text-black cursor-pointer truncate">
-                        <Paperclip size={12} style={{ color: filled ? '#16a34a' : c }} className="shrink-0" />
-                        <span className="truncate">{att ? att.original_name : (f.label || 'Upload attachment')}</span>
-                        <input type="file" className="hidden" onChange={(e) => uploadAttachment(f.id, f.label, e.target.files?.[0])} />
-                      </label>
-                    )}
-
-                    {f.type === 'stamp' && (
-                      <button type="button" onClick={() => setValues((v) => ({ ...v, [f.id]: v[f.id] ? '' : (f.label || 'APPROVED - PINK TAX ACCOUNTING') }))}
-                        className="w-full h-full grid place-items-center text-[10.5px] font-bold tracking-wide text-[#732373] px-1 truncate cursor-pointer">
-                        {val || 'Click to apply stamp'}
-                      </button>
-                    )}
-
-                    {f.type === 'checkbox' && (
-                      <button type="button" onClick={() => setValues((v) => ({ ...v, [f.id]: val === 'true' ? 'false' : 'true' }))} className="w-full h-full grid place-items-center bg-white/90 text-black cursor-pointer">
-                        {val === 'true' && <Check size={14} className="stroke-[3]" />}
-                      </button>
-                    )}
-
-                    {f.type === 'radio' && (
-                      <div className="w-full h-full flex items-center justify-around bg-white/95 px-1.5 text-[11px] text-black">
-                        {(f.options || 'Yes, No').split(',').map((o) => o.trim()).filter(Boolean).map((opt) => (
-                          <label key={opt} className="inline-flex items-center gap-1 cursor-pointer">
-                            <input type="radio" name={f.id} checked={val === opt} onChange={() => setValues((v) => ({ ...v, [f.id]: opt }))} className="accent-[#ff63f9]" />
-                            <span>{opt}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-
-                    {f.type === 'dropdown' && (
-                      <select value={val} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))} className="w-full h-full bg-white/95 text-black text-[12px] px-1.5 outline-none">
-                        <option value="">{f.label || 'Select…'}</option>
-                        {f.options.split(',').map((o) => o.trim()).filter(Boolean).map((o) => <option key={o} value={o}>{o}</option>)}
-                      </select>
-                    )}
-
-                    {!['signature', 'initials', 'checkbox', 'dropdown', 'radio', 'stamp', 'attachment'].includes(f.type) && (
-                      <input value={val} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))} placeholder={f.label || FIELD_META[f.type].label}
-                        className="w-full h-full bg-white/92 text-black text-[12px] px-1.5 outline-none placeholder:text-black/45" />
-                    )}
-                  </div>
-                );
-              })
-          }
-        />
-      </main>
-
-      {/* Clean Opaque Consent Footer */}
-      {canAct && (
-        <div className="fixed bottom-0 inset-x-0 z-30 border-t border-line bg-[var(--bg-secondary)] dark:bg-[#0d0d0d] px-4 sm:px-6 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.18)]">
-          <div className="max-w-[920px] mx-auto flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2.5 text-xs text-muted cursor-pointer select-none">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="h-4 w-4 accent-[#ff63f9] rounded" />
-              <span>I agree to sign electronically under Australian ETA 1999 &amp; ESIGN.</span>
-            </label>
-            <div className="flex items-center gap-3 ml-auto">
-              {branding?.helpEmail && (
-                <a href={`mailto:${branding.helpEmail}`} className="text-[11.5px] text-soft hover:text-fg hidden md:inline">
-                  {branding.helpEmail}
-                </a>
-              )}
-              <button onClick={finish} disabled={submitting} className="btn-primary btn-sm" style={btnStyle}>
-                {submitting ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} {verb}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                })
+            }
+          />
+        </main>
+      </div>
 
       {/* Adopt Signature Modal */}
       <Modal open={!!padModal} onClose={() => setPadModal(null)} title={padModal?.kind === 'initials' ? 'Adopt Initials' : 'Adopt Signature'} width={540}
@@ -567,8 +722,8 @@ export default function Sign() {
       </Modal>
 
       {/* Reject Individual Document Modal */}
-      <Modal open={!!rejectDoc} onClose={() => setRejectDoc(null)} title={`Reject "${rejectDoc?.title || ''}"`}
-        footer={<><button className="btn-secondary btn-sm" onClick={() => setRejectDoc(null)}>Cancel</button><button className="btn-danger btn-sm" disabled={submitting} onClick={submitRejectDoc}>Reject Document</button></>}>
+      <Modal open={!!rejectDoc} onClose={() => setRejectDoc(null)} title={`Flag "${rejectDoc?.title || ''}"`}
+        footer={<><button className="btn-secondary btn-sm" onClick={() => setRejectDoc(null)}>Cancel</button><button className="btn-danger btn-sm" disabled={submitting} onClick={submitRejectDoc}>Flag Document</button></>}>
         <label className="label">Reason</label>
         <textarea className="textarea" rows={3} value={rejectDocReason} onChange={(e) => setRejectDocReason(e.target.value)} />
       </Modal>

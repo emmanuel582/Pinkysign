@@ -1241,12 +1241,32 @@ app.get('/api/sign/:token/file', (req, res) => {
   res.type('application/pdf').sendFile(env.file_path, SENDOPTS);
 });
 
+app.get('/api/sign/:token/original', (req, res) => {
+  const { env } = recipientByToken(req);
+  res.download(env.file_path, `${env.title.replace(/[^\w\- ]+/g, '').trim() || 'document'}.pdf`, SENDOPTS);
+});
+
 app.get('/api/sign/:token/download', (req, res) => {
   const { r, env } = recipientByToken(req);
   if (env.status !== 'completed' || !env.completed_path) throw new HttpError(400, 'The bundle is not complete yet');
   logEvent(env.id, 'downloaded', r.name, `Signed bundle downloaded by ${r.email}`, ipOf(req));
   res.download(env.completed_path, `${env.title.replace(/[^\w\- ]+/g, '').trim() || 'document'} (signed).pdf`, SENDOPTS);
 });
+
+app.get('/api/sign/:token/certificate', wrap(async (req, res) => {
+  const { env } = recipientByToken(req);
+  const owner = db.prepare('SELECT name, email, company FROM users WHERE id = ?').get(env.owner_id);
+  const documents = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const recipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const events = db.prepare('SELECT * FROM events WHERE envelope_id = ? ORDER BY id').all(env.id);
+  const attachments = db.prepare('SELECT * FROM attachments WHERE envelope_id = ?').all(env.id);
+  const buf = await buildAuditReportPdf({
+    envelope: env, documents, recipients, events, attachments,
+    docHash: env.doc_hash, ownerName: owner.name, ownerEmail: owner.email, firmName: owner.company,
+  });
+  res.setHeader('Content-Disposition', `attachment; filename="${(env.title.replace(/[^\w\- ]+/g, '').trim() || 'document')} - Certificate of Completion.pdf"`);
+  res.type('application/pdf').send(buf);
+}));
 
 app.post('/api/sign/:token/view', (req, res) => {
   const { r, env } = recipientByToken(req);

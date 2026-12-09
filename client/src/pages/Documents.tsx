@@ -3,10 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import {
-  Archive, ArchiveRestore, Bell, Copy, Download, FilePlus2, FileText, LayoutTemplate, MoreHorizontal, PenLine, Trash2, XCircle,
+  Archive, ArchiveRestore, Bell, Copy, Download, FilePlus2, FileText, LayoutGrid, LayoutTemplate, List, MoreHorizontal, PenLine, Trash2, XCircle,
 } from 'lucide-react';
 import { ACCOUNTING_CATEGORIES, api, timeAgo, type BundleTag, type Envelope } from '../lib/api';
-import { Avatar, EmptyState, Modal, PxxlPageHeader, Select, Spinner, StatusBadge, TableFrame } from '../components/ui';
+import { Avatar, EmptyState, Modal, PxxlFolderCard, PxxlPageHeader, Select, Spinner, StatusBadge, TableFrame } from '../components/ui';
 import { UploadModal } from '../components/Layout';
 
 const TABS = [
@@ -35,6 +35,7 @@ export default function Documents() {
   const [voidReason, setVoidReason] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   useEffect(() => {
     api<BundleTag[]>('/tags').then(setAllTags).catch(() => {});
@@ -204,6 +205,24 @@ export default function Documents() {
                 { value: 'title', label: 'Title A–Z' },
               ]}
             />
+            <div className="ml-1 inline-flex items-center rounded-lg border border-line bg-[var(--frame-inner)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={clsx('grid h-6 w-6 place-items-center rounded-md transition', viewMode === 'grid' ? 'bg-white/10 light:bg-black/10 text-fg' : 'text-soft hover:text-fg')}
+                title="Folder grid"
+              >
+                <LayoutGrid size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={clsx('grid h-6 w-6 place-items-center rounded-md transition', viewMode === 'list' ? 'bg-white/10 light:bg-black/10 text-fg' : 'text-soft hover:text-fg')}
+                title="Table view"
+              >
+                <List size={12} />
+              </button>
+            </div>
           </div>
         }
       >
@@ -215,6 +234,63 @@ export default function Documents() {
             title="No documents"
             action={<button className="btn-primary btn-sm" onClick={() => setUploadOpen(true)}><FilePlus2 size={14} /> New Request</button>}
           />
+        ) : viewMode === 'grid' ? (
+          <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {rows.map((env) => {
+              const actionable = env.recipients.filter((r) => r.role !== 'cc');
+              const signedCount = actionable.filter((r) => r.status === 'signed').length;
+              const dotColor =
+                env.status === 'completed' ? 'bg-emerald-500'
+                : env.status === 'declined' || env.status === 'expired' ? 'bg-red-500'
+                : env.status === 'in_progress' ? 'bg-amber-400'
+                : env.status === 'sent' ? 'bg-[#c084fc]'
+                : 'bg-zinc-400';
+              return (
+                <PxxlFolderCard
+                  key={env.id}
+                  title={env.title}
+                  previewLabel={env.category || 'Document'}
+                  previewMeta={env.status === 'draft' ? `${env.recipients.length} recipients` : `${signedCount}/${actionable.length} signed`}
+                  footerIcon={<FileText size={12} className="shrink-0 text-soft" />}
+                  footerText={env.recipients[0]?.name || env.category || 'Document bundle'}
+                  statusDot={dotColor}
+                  statusTime={timeAgo(env.updated_at)}
+                  onClick={() => nav(env.status === 'draft' ? `/prepare/${env.id}` : `/documents/${env.id}`)}
+                  actions={
+                    <>
+                      {['sent', 'in_progress'].includes(env.status) && (
+                        <button
+                          type="button"
+                          onClick={() => remind(env)}
+                          className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white light:text-zinc-800 hover:text-[#ff63f9] transition"
+                          title="Send reminder"
+                        >
+                          <Bell size={12} />
+                        </button>
+                      )}
+                      {env.status === 'completed' && (
+                        <a
+                          href={`/api/envelopes/${env.id}/download`}
+                          className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white light:text-zinc-800 hover:text-emerald-400 transition"
+                          title="Download signed PDF"
+                        >
+                          <Download size={12} />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => del(env)}
+                        className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white light:text-zinc-800 hover:text-red-400 transition"
+                        title="Delete"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </>
+                  }
+                />
+              );
+            })}
+          </div>
         ) : (
           <div className="divide-y divide-line">
             <div className="hidden lg:grid grid-cols-[minmax(0,1fr)_165px_115px_100px_40px] gap-3 px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-soft">
@@ -243,7 +319,9 @@ export default function Documents() {
                       <span className="text-[13.5px] font-medium text-fg truncate hover:text-[#ff63f9] transition">{env.title}</span>
                       {(env.doc_count || 1) > 1 && <span className="chip shrink-0">{env.doc_count} files</span>}
                       {env.due_at && ['sent', 'in_progress'].includes(env.status) && new Date(env.due_at) < new Date() && (
-                        <span className="rounded-full bg-danger/15 border border-danger/30 px-2 py-0.5 text-[10px] font-medium text-danger">Overdue</span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-400">
+                          <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Overdue
+                        </span>
                       )}
                     </div>
                   </Link>
