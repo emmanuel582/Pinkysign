@@ -316,8 +316,8 @@ export default function Templates() {
                         <span className="text-[13.5px] font-medium text-fg truncate">{t.title}</span>
                         {t.category && <span className="chip">{t.category}</span>}
                         {t.powerform_slug && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 text-[10.5px] font-medium text-emerald-400">
-                            <Globe2 size={10} /> Public Link
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Public Link
                           </span>
                         )}
                       </div>

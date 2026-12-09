@@ -41,7 +41,7 @@ export default function PowerForm() {
         <div className="card max-w-md p-8 text-center space-y-4">
           <h1 className="text-lg font-medium">Signing form unavailable</h1>
           <p className="text-xs text-soft">{err || 'This PowerForm link is disabled or does not exist.'}</p>
-          <Link to="/login" className="btn-secondary btn-sm">Sign in to Pink Tax Accounting</Link>
+          <Link to="/login" className="btn-secondary btn-sm">Sign in to Pink Accounting</Link>
         </div>
       </div>
     );

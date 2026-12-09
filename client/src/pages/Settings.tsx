@@ -36,7 +36,7 @@ export default function Settings() {
   const setTab = (t: Tab) => { playSound('click'); setSp(t === 'account' ? {} : { tab: t }); };
 
   const [soundOn, setSoundOn] = useState(isSoundEnabled);
-  const [profile, setProfile] = useState({ name: '', company: 'Pink Tax Accounting', job_title: '' });
+  const [profile, setProfile] = useState({ name: '', company: 'Pink Accounting', job_title: '' });
   const [practice, setPractice] = useState({
     notify_owner: true,
     default_due_days: 7,
@@ -50,7 +50,7 @@ export default function Settings() {
     attach_signed_pdf: true,
     central_finalisation_email: '',
     enforce_2fa: true,
-    firm_stamp: 'APPROVED - PINK TAX ACCOUNTING',
+    firm_stamp: 'APPROVED - PINK ACCOUNTING',
     tax_agent_no: '',
     default_cover_message: 'Please review and sign your accounting documents using the secure link below.',
     mail_provider: 'graph' as 'graph' | 'smtp',
@@ -59,7 +59,7 @@ export default function Settings() {
     smtp_port: 465,
     smtp_user: 'hbpinkacc@gmail.com',
     smtp_pass: '',
-    smtp_from_name: 'Pink Tax Accounting',
+    smtp_from_name: 'Pink Accounting',
     brand_logo: '',
     brand_banner_color: '#ffffff',
     brand_button_color: '#a342a0',
@@ -98,7 +98,7 @@ export default function Settings() {
   useEffect(() => {
     if (!user) return;
     const s = (user.settings || {}) as any;
-    setProfile({ name: user.name, company: user.company || 'Pink Tax Accounting', job_title: user.job_title || '' });
+    setProfile({ name: user.name, company: user.company || 'Pink Accounting', job_title: user.job_title || '' });
     setPractice((prev) => ({
       ...prev,
       notify_owner: s.notify_owner !== false,
@@ -122,7 +122,7 @@ export default function Settings() {
       smtp_port: s.smtp_port || 465,
       smtp_user: s.smtp_user || 'hbpinkacc@gmail.com',
       smtp_pass: s.smtp_pass || '',
-      smtp_from_name: s.smtp_from_name || 'Pink Tax Accounting',
+      smtp_from_name: s.smtp_from_name || 'Pink Accounting',
       brand_logo: s.brand_logo || '',
       brand_banner_color: s.brand_banner_color || '#141416',
       brand_button_color: s.brand_button_color || '#a342a0',
@@ -376,7 +376,7 @@ export default function Settings() {
               <Avatar name={user?.name || 'U'} solid color="#d62828" size={52} />
               <div>
                 <div className="text-sm font-medium text-fg">{user?.name}</div>
-                <div className="text-xs text-soft mt-0.5">{user?.email} · {user?.company || 'Pink Tax Accounting'}</div>
+                <div className="text-xs text-soft mt-0.5">{user?.email} · {user?.company || 'Pink Accounting'}</div>
               </div>
             </div>
           </SettingCard>

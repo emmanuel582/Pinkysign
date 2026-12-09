@@ -11,7 +11,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
   const loc = useLocation();
   const { setUser, refresh } = useAuth();
   const [name, setName] = useState('');
-  const [company, setCompany] = useState('Pink Tax Accounting');
+  const [company, setCompany] = useState('Pink Accounting');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -80,7 +80,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
                 <label className="block text-[13px] font-medium text-white/50">Practice</label>
                 <input
                   className="mt-1 w-full rounded-none border-b border-white/15 bg-transparent px-0 py-3 text-[15px] text-white placeholder:text-white/35 outline-none transition-colors hover:border-white/30 focus:border-[#ff63f9]"
-                  placeholder="Pink Tax Accounting"
+                  placeholder="Pink Accounting"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
                 />

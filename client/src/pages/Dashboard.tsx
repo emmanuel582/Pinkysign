@@ -170,7 +170,7 @@ export default function Dashboard() {
       >
         <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-[15px] font-semibold text-fg">
-            Pink Tax Accounting · Client Signing Portal
+            Pink Accounting · Client Signing Portal
           </h2>
           <Link
             to="/send"

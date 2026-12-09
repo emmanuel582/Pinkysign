@@ -637,9 +637,9 @@ function FieldsStep({ env, recipients, fields, setFields, isSelf }: { env: Envel
       id: uid(), recipient_id: active || null, type, page,
       x: Math.max(0, Math.min(1 - w, cx - w / 2)), y: Math.max(0, Math.min(1 - h, cy - h / 2)), w, h,
       required: true,
-      label: type === 'attachment' ? 'Supporting Document' : type === 'stamp' ? 'APPROVED - PINK TAX ACCOUNTING' : '',
+      label: type === 'attachment' ? 'Supporting Document' : type === 'stamp' ? 'APPROVED - PINK ACCOUNTING' : '',
       options: type === 'dropdown' ? 'Option 1, Option 2, Option 3' : type === 'radio' ? 'Yes, No' : '',
-      value: type === 'stamp' ? 'APPROVED - PINK TAX ACCOUNTING' : null,
+      value: type === 'stamp' ? 'APPROVED - PINK ACCOUNTING' : null,
     };
     setFields([...fieldsRef.current, f]);
     setSelected(f.id);

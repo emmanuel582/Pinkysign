@@ -246,6 +246,9 @@ async function sendViaGraph(cfg, { to, subject, htmlContent, attachments, logo }
     subject,
     body: { contentType: 'HTML', content: htmlContent },
     toRecipients: [{ emailAddress: { address: to } }],
+    internetMessageHeaders: [
+      { name: 'X-Pink-Portal', value: '1' },
+    ],
   };
   const graphAttachments = [];
   if (logo) {

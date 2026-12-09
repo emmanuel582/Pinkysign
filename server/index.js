@@ -375,7 +375,7 @@ app.post('/api/auth/register', wrap(async (req, res) => {
   if (db.prepare('SELECT 1 FROM users WHERE lower(email) = lower(?)').get(email)) throw new HttpError(409, 'An account with this email already exists');
   const id = nid();
   db.prepare('INSERT INTO users (id, name, email, password_hash, company, settings, created_at) VALUES (?,?,?,?,?,?,?)')
-    .run(id, name.trim(), email.trim().toLowerCase(), await bcrypt.hash(password, 10), company?.trim() || 'Pic Accounting', JSON.stringify({ notify_owner: true, default_reminder_days: 3, default_expiry_days: 30, theme: 'dark' }), now());
+    .run(id, name.trim(), email.trim().toLowerCase(), await bcrypt.hash(password, 10), company?.trim() || 'Pink Accounting', JSON.stringify({ notify_owner: true, default_reminder_days: 3, default_expiry_days: 30, theme: 'dark' }), now());
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   setSession(res, u);
   res.json({ user: userPublic(u) });
@@ -1006,7 +1006,7 @@ app.post('/api/team', auth, wrap(async (req, res) => {
   const tempPw = password && password.length >= 8 ? password : `Pinky${Math.random().toString(36).slice(2, 8)}!`;
   const id = nid();
   db.prepare('INSERT INTO users (id, name, email, password_hash, company, job_title, firm_role, is_champion, settings, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(id, name.trim(), email.trim().toLowerCase(), await bcrypt.hash(tempPw, 10), req.user.company || 'Pink Tax Accounting', job_title, firm_role, is_champion ? 1 : 0, req.user.settings || '{}', now());
+    .run(id, name.trim(), email.trim().toLowerCase(), await bcrypt.hash(tempPw, 10), req.user.company || 'Pink Accounting', job_title, firm_role, is_champion ? 1 : 0, req.user.settings || '{}', now());
   const mailResult = await sendMail({
     ownerId: req.user.id,
     to: email.trim(),

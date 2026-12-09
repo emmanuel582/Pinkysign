@@ -59,7 +59,7 @@ export default function Verify() {
                     <CheckCircle2 size={22} className="text-success shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="font-satoshi font-bold text-[16px]">Authentic PinkySign Document</h2>
+                        <h2 className="font-satoshi font-bold text-[16px]">Authentic Pink Accounting Document</h2>
                         <StatusBadge status={result.status} />
                       </div>
                       <p className="text-[13px] text-soft mt-0.5">
@@ -100,7 +100,7 @@ export default function Verify() {
                   <div>
                     <h2 className="font-satoshi font-bold text-[16px]">No matching record found</h2>
                     <p className="text-[13px] text-soft mt-1">
-                      This PDF was either not signed through PinkySign or has been modified since signing.
+                      This PDF was either not signed through Pink Accounting or has been modified since signing.
                     </p>
                     <div className="mt-3 font-mono text-[11px] break-all text-soft bg-card-inner p-2.5 rounded-lg">
                       SHA-256: {result.hash}

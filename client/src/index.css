@@ -427,5 +427,11 @@ html.theme-switching *::after {
   .paper {
     background: #ffffff;
     color: #111114;
+    color-scheme: light;
+  }
+  .paper input,
+  .paper select,
+  .paper textarea {
+    color-scheme: light;
   }
 }

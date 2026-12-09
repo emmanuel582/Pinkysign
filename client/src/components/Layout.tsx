@@ -297,7 +297,7 @@ export function Layout({ children }: { children: ReactNode }) {
             >
               <Avatar name={user?.company || user?.name || 'PA'} solid color="#d62828" size={24} />
               <span className="hidden sm:inline max-w-[160px] truncate text-fg">
-                {user?.company || 'Pink Tax Accounting'}
+                {user?.company || 'Pink Accounting'}
               </span>
               <span className="hidden sm:inline-block rounded-full bg-[#ff63f9]/50 px-2.5 py-1 text-[10px] font-semibold leading-none text-white">
                 Internal
@@ -341,7 +341,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <span className="hidden lg:inline text-white/20 light:text-black/20 text-lg select-none">/</span>
-          <span className="hidden lg:inline px-2 py-1 text-xs text-soft whitespace-nowrap">PinkySign</span>
+          <span className="hidden lg:inline px-2 py-1 text-xs text-soft whitespace-nowrap">Pink Accounting</span>
           <span className="hidden sm:inline text-white/20 light:text-black/20 text-lg select-none">/</span>
           <span className="hidden sm:inline truncate px-2 py-1 text-xs text-fg whitespace-nowrap">{currentTitle}</span>
         </div>

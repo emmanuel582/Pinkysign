@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import {
   AlertTriangle, ArrowDown, Award, Check, CheckCircle2, Download, FileText, Flag, KeyRound,
-  Loader2, Minus, Moon, Paperclip, PenLine, Plus, ShieldCheck, Sun, UserCheck, XCircle,
+  Loader2, Minus, Moon, Paperclip, PenLine, Plus, Printer, ShieldCheck, Sun, UserCheck, Users, XCircle,
 } from 'lucide-react';
 import { api, ApiError, FIELD_META, fmtDate, type AttachmentRow, type BundleDocument, type Field, type Recipient } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -49,6 +49,7 @@ export default function Sign() {
   const [savedInit, setSavedInit] = useState<string | null>(null);
   const [padModal, setPadModal] = useState<{ fieldId: string; kind: 'signature' | 'initials' } | null>(null);
   const [padDraft, setPadDraft] = useState<string | null>(null);
+  const [applyToAll, setApplyToAll] = useState(true);
 
   const [declineOpen, setDeclineOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
@@ -145,9 +146,33 @@ export default function Sign() {
     if (padModal.kind === 'signature') setSavedSig(padDraft);
     else setSavedInit(padDraft);
     if (padModal.fieldId !== '__whole__') {
-      setValues((v) => ({ ...v, [padModal.fieldId]: padDraft }));
+      setValues((v) => {
+        const next = { ...v, [padModal.fieldId]: padDraft };
+        if (applyToAll && data) {
+          for (const f of data.fields) {
+            if (f.mine && f.type === padModal.kind && !next[f.id]) {
+              next[f.id] = padDraft;
+            }
+          }
+        }
+        return next;
+      });
     }
     setPadModal(null);
+  };
+
+  const printDocument = async () => {
+    try {
+      const endpoint = data?.envelope.status === 'completed' ? 'download' : 'original';
+      const res = await fetch(`/api/sign/${token}/${endpoint}`, { headers: authHdrs });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank');
+      if (win) setTimeout(() => { try { win.print(); } catch {} }, 600);
+    } catch {
+      toast.error('Could not open print preview');
+    }
   };
 
   const uploadAttachment = async (fieldId: string, label: string, file?: File) => {
@@ -362,6 +387,15 @@ export default function Sign() {
 
           <button
             type="button"
+            onClick={printDocument}
+            className="btn-icon hidden sm:inline-grid"
+            title="Print document"
+          >
+            <Printer size={15} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => downloadFile(envelope.status === 'completed' ? 'download' : 'original', envelope.status === 'completed' ? `${safeTitle} (signed).pdf` : `${safeTitle}.pdf`)}
             className="btn-secondary btn-sm"
             title={envelope.status === 'completed' ? 'Download Signed PDF' : 'Download Original PDF'}
@@ -566,10 +600,20 @@ export default function Sign() {
                   <span className="text-muted">{fmtDate(envelope.due_at)}</span>
                 </div>
               )}
-              {recipients.length > 1 && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-soft">Recipients</span>
-                  <span className="text-muted">{recipients.filter((r) => r.status === 'signed').length} / {recipients.length} signed</span>
+              {recipients.length > 0 && (
+                <div className="pt-2 border-t border-line space-y-2">
+                  <div className="flex items-center justify-between text-[11.5px] font-medium text-fg">
+                    <span className="inline-flex items-center gap-1.5"><Users size={12} className="text-soft" /> Participants</span>
+                    <span className="text-soft tabular-nums">{recipients.filter((r) => r.status === 'signed').length}/{recipients.length}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {recipients.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between gap-2 text-[11.5px]">
+                        <span className="text-muted truncate">{p.name || p.email}</span>
+                        <StatusBadge status={p.status} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -637,25 +681,52 @@ export default function Sign() {
                     );
                   }
 
+                  const isSig = f.type === 'signature' || f.type === 'initials';
                   return (
                     <div
                       key={f.id}
                       ref={(el) => { fieldEls.current[f.id] = el; }}
-                      className={clsx('absolute rounded-[5px] flex items-center transition-shadow', !filled && f.required && 'shadow-[0_0_0_2px_rgba(163,66,160,0.35)]')}
+                      className="absolute rounded-[5px] flex items-center transition-all group/fld"
                       style={{
                         left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%`,
-                        background: filled ? 'rgba(255,255,255,0.95)' : 'rgba(163,66,160,0.12)',
-                        border: `1.5px solid ${filled ? '#22c55e' : accent}`,
+                        colorScheme: 'light',
+                        backgroundColor: isSig
+                          ? (filled ? 'rgba(255,255,255,0.96)' : '#faf5fc')
+                          : '#ffffff',
+                        border: isSig
+                          ? (filled ? '1px solid #d8cde0' : '1.5px dashed #a342a0')
+                          : (filled ? '1px solid #d4c6dc' : '1.5px solid #a342a0'),
+                        boxShadow: !filled && f.required ? '0 1px 4px rgba(163,66,160,0.14)' : 'none',
                       }}
                     >
-                      {(f.type === 'signature' || f.type === 'initials') && (
-                        <button type="button" onClick={() => openPad(f)} className="w-full h-full flex items-center justify-center gap-1.5 px-2 text-[11.5px] font-semibold text-[#18121e] hover:bg-white/75 transition cursor-pointer">
-                          {val ? <img src={val} className="max-w-full max-h-full object-contain" /> : <><PenLine size={12} className="text-[#a342a0] shrink-0" /><span className="truncate">{f.label || (f.type === 'initials' ? 'Initial' : 'Click to sign')}</span></>}
+                      {isSig && (
+                        <button
+                          type="button"
+                          onClick={() => openPad(f)}
+                          className="w-full h-full flex items-center justify-center gap-2 px-2.5 text-[12px] font-medium cursor-pointer transition hover:bg-[#f4e8f9]/70 rounded-[4px]"
+                          style={{ color: '#4a1d48', backgroundColor: 'transparent' }}
+                        >
+                          {val ? (
+                            <>
+                              <img src={val} alt="Signature" className="max-w-full max-h-full object-contain" />
+                              <span className="pointer-events-none absolute top-1 right-1 opacity-0 group-hover/fld:opacity-100 rounded bg-[#18121e]/80 px-1.5 py-0.5 text-[9.5px] font-medium text-white transition">
+                                Change
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <PenLine size={13} className="text-[#a342a0] shrink-0" />
+                              <span className="truncate">{f.label || (f.type === 'initials' ? 'Click to initial' : 'Click to sign')}</span>
+                            </>
+                          )}
                         </button>
                       )}
 
                       {f.type === 'attachment' && (
-                        <label className="w-full h-full flex items-center justify-center gap-1.5 px-2 text-[11px] font-medium text-[#18121e] cursor-pointer truncate">
+                        <label
+                          className="w-full h-full flex items-center justify-center gap-1.5 px-2 text-[11.5px] font-medium cursor-pointer truncate"
+                          style={{ color: '#18121e' }}
+                        >
                           <Paperclip size={12} style={{ color: filled ? '#16a34a' : accent }} className="shrink-0" />
                           <span className="truncate">{att ? att.original_name : (f.label || 'Upload attachment')}</span>
                           <input type="file" className="hidden" onChange={(e) => uploadAttachment(f.id, f.label, e.target.files?.[0])} />
@@ -663,20 +734,29 @@ export default function Sign() {
                       )}
 
                       {f.type === 'stamp' && (
-                        <button type="button" onClick={() => setValues((v) => ({ ...v, [f.id]: v[f.id] ? '' : (f.label || 'APPROVED - PINK ACCOUNTING') }))}
-                          className="w-full h-full grid place-items-center text-[10.5px] font-bold tracking-wide text-[#732373] px-1 truncate cursor-pointer">
+                        <button
+                          type="button"
+                          onClick={() => setValues((v) => ({ ...v, [f.id]: v[f.id] ? '' : (f.label || 'APPROVED - PINK ACCOUNTING') }))}
+                          className="w-full h-full grid place-items-center text-[10.5px] font-bold tracking-wide px-1 truncate cursor-pointer"
+                          style={{ color: '#732373', backgroundColor: 'transparent' }}
+                        >
                           {val || 'Click to apply stamp'}
                         </button>
                       )}
 
                       {f.type === 'checkbox' && (
-                        <button type="button" onClick={() => setValues((v) => ({ ...v, [f.id]: val === 'true' ? 'false' : 'true' }))} className="w-full h-full grid place-items-center bg-white/90 text-black cursor-pointer">
-                          {val === 'true' && <Check size={14} className="stroke-[3]" />}
+                        <button
+                          type="button"
+                          onClick={() => setValues((v) => ({ ...v, [f.id]: val === 'true' ? 'false' : 'true' }))}
+                          className="w-full h-full grid place-items-center cursor-pointer rounded-[4px]"
+                          style={{ backgroundColor: '#ffffff', color: '#111827' }}
+                        >
+                          {val === 'true' && <Check size={14} className="stroke-[3] text-[#a342a0]" />}
                         </button>
                       )}
 
                       {f.type === 'radio' && (
-                        <div className="w-full h-full flex items-center justify-around bg-white/95 px-1.5 text-[11px] text-black">
+                        <div className="w-full h-full flex items-center justify-around px-1.5 text-[11.5px]" style={{ backgroundColor: '#ffffff', color: '#111827' }}>
                           {(f.options || 'Yes, No').split(',').map((o) => o.trim()).filter(Boolean).map((opt) => (
                             <label key={opt} className="inline-flex items-center gap-1 cursor-pointer">
                               <input type="radio" name={f.id} checked={val === opt} onChange={() => setValues((v) => ({ ...v, [f.id]: opt }))} className="accent-[#a342a0]" />
@@ -687,15 +767,25 @@ export default function Sign() {
                       )}
 
                       {f.type === 'dropdown' && (
-                        <select value={val} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))} className="w-full h-full bg-white/95 text-black text-[12px] px-1.5 outline-none">
+                        <select
+                          value={val}
+                          onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
+                          className="w-full h-full text-[12px] px-2 outline-none rounded-[4px]"
+                          style={{ backgroundColor: '#ffffff', color: '#111827', colorScheme: 'light' }}
+                        >
                           <option value="">{f.label || 'Select'}</option>
                           {f.options.split(',').map((o) => o.trim()).filter(Boolean).map((o) => <option key={o} value={o}>{o}</option>)}
                         </select>
                       )}
 
                       {!['signature', 'initials', 'checkbox', 'dropdown', 'radio', 'stamp', 'attachment'].includes(f.type) && (
-                        <input value={val} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))} placeholder={f.label || FIELD_META[f.type].label}
-                          className="w-full h-full bg-white/95 text-black text-[12px] px-2 outline-none placeholder:text-black/45" />
+                        <input
+                          value={val}
+                          onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
+                          placeholder={f.label || FIELD_META[f.type].label}
+                          className="w-full h-full text-[12.5px] font-medium px-2.5 outline-none rounded-[4px] placeholder:text-zinc-400"
+                          style={{ backgroundColor: '#ffffff', color: '#111827', colorScheme: 'light' }}
+                        />
                       )}
                     </div>
                   );
@@ -707,7 +797,18 @@ export default function Sign() {
 
       {/* Adopt Signature Modal */}
       <Modal open={!!padModal} onClose={() => setPadModal(null)} title={padModal?.kind === 'initials' ? 'Adopt Initials' : 'Adopt Signature'} width={540}
-        footer={<><button className="btn-secondary btn-sm" onClick={() => setPadModal(null)}>Cancel</button><button className="btn-primary btn-sm" disabled={!padDraft} onClick={applyPad}>Insert</button></>}>
+        footer={
+          <div className="flex items-center justify-between w-full gap-3">
+            <label className="inline-flex items-center gap-2 text-[12px] text-muted cursor-pointer select-none">
+              <input type="checkbox" checked={applyToAll} onChange={(e) => setApplyToAll(e.target.checked)} className="h-3.5 w-3.5 accent-[#a342a0]" />
+              <span>Apply to all {padModal?.kind === 'initials' ? 'initial' : 'signature'} fields</span>
+            </label>
+            <div className="flex items-center gap-2">
+              <button className="btn-secondary btn-sm" onClick={() => setPadModal(null)}>Cancel</button>
+              <button className="btn-primary btn-sm" disabled={!padDraft} onClick={applyPad}>Insert</button>
+            </div>
+          </div>
+        }>
         {padModal && <SignaturePad kind={padModal.kind} defaultName={recipient.name} onChange={setPadDraft} />}
       </Modal>
 
