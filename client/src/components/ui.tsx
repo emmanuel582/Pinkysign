@@ -280,26 +280,26 @@ export function EmptyState({ icon: Icon, title, action }: { icon: any; title: st
   );
 }
 
-/** Real Pink Strategic Accounting logo — pixel-perfect white/pink in dark mode, black/pink in light mode */
+/** Real Pink Accounting logo — pixel-perfect white/pink in dark mode, black/pink in light mode */
 export function BrandLogo({ compact = false, forceLight = false }: { compact?: boolean; forceLight?: boolean }) {
   return (
     <span className="inline-flex items-center select-none shrink-0">
       {forceLight ? (
         <img
           src="/pink-logo.png"
-          alt="Pink Strategic Accounting"
+          alt="Pink Accounting"
           className={clsx('w-auto object-contain', compact ? 'h-6' : 'h-8')}
         />
       ) : (
         <>
           <img
             src="/pink-logo-dark.png"
-            alt="Pink Strategic Accounting"
+            alt="Pink Accounting"
             className={clsx('w-auto object-contain light:hidden', compact ? 'h-6' : 'h-8')}
           />
           <img
             src="/pink-logo.png"
-            alt="Pink Strategic Accounting"
+            alt="Pink Accounting"
             className={clsx('w-auto object-contain hidden light:block', compact ? 'h-6' : 'h-8')}
           />
         </>

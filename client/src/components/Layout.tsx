@@ -109,7 +109,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
-      {/* Real Pink Strategic Accounting Logo Header with tactile hover sound */}
+      {/* Real Pink Accounting Logo Header with tactile hover sound */}
       <div className="flex shrink-0 items-center justify-between px-4 pt-5 pb-3">
         <Link
           to="/"

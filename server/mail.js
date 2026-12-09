@@ -56,7 +56,7 @@ export function getGraphConfig(ownerId) {
   let tenantId = ENV.GRAPH_TENANT_ID || '';
   let clientId = ENV.GRAPH_CLIENT_ID || '';
   let clientSecret = ENV.GRAPH_CLIENT_SECRET || '';
-  let firm = 'Pink Strategic Accounting';
+  let firm = 'Pink Accounting';
   let ownerName = '';
   let ownerTitle = '';
   let ownerEmail = 'admin@pinktax.com.au';
@@ -89,7 +89,7 @@ function getSmtpConfig(ownerId) {
       secure: process.env.SMTP_SECURE === 'true',
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
-      fromName: 'Pink Strategic Accounting',
+      fromName: 'Pink Accounting',
       ownerName: '',
       ownerTitle: '',
       ownerEmail: process.env.SMTP_USER || 'admin@pinktax.com.au',
@@ -107,7 +107,7 @@ function getSmtpConfig(ownerId) {
     secure: s.smtp_secure !== false && Number(s.smtp_port || 465) === 465,
     user: s.smtp_user.trim(),
     pass: s.smtp_pass.replace(/\s+/g, ''),
-    fromName: s.smtp_from_name || u.company || 'Pink Strategic Accounting',
+    fromName: s.smtp_from_name || u.company || 'Pink Accounting',
     ownerName: u.name || '',
     ownerTitle: u.job_title || '',
     ownerEmail: u.email || 'admin@pinktax.com.au',
@@ -138,25 +138,23 @@ function getLogoBuffer(branding = {}) {
 }
 
 /**
- * Clean, crisp white editorial email template inspired by pxxl.app:
- * - Pure white card, zero muddy purple background
- * - Real CID inline Pink Strategic Accounting logo (renders cleanly in Gmail, Outlook & Apple Mail)
- * - Structured detail rows + crisp CTA button
- * - Formal Pink Strategic Accounting email sign-off & footer
+ * Clean, thoughtful purple-themed editorial email template matching Pink Accounting's portal:
+ * - Pure white 580px card on soft lavender-gray canvas (#f7f4f8)
+ * - Crisp top purple brand bar (#a342a0 -> #ff63f9) + CID Pink Accounting logo
+ * - Soft purple-tinted structured detail table + site-purple (#a342a0) CTA button
+ * - Compact single closing line so Microsoft 365 Exchange's automatic Pink Accounting
+ *   corporate signature sits cleanly underneath with ZERO double sign-off and ZERO Gmail clipping
  */
-function buildHtml({ heading, body, details = [], link, cta, firm, senderName, senderTitle, senderEmail, branding = {}, hasCidLogo = false }) {
-  const accent = branding.brand_button_color && branding.brand_button_color !== '#a342a0' ? branding.brand_button_color : '#e91e63';
-  const helpEmail = branding.help_email || 'admin@pinktax.com.au';
-  const signoffName = senderName || firm || 'Pink Strategic Accounting';
-  const signoffTitle = senderTitle ? `${senderTitle} · ${firm || 'Pink Strategic Accounting'}` : (firm || 'Pink Strategic Accounting');
-  const year = new Date().getFullYear();
+function buildHtml({ heading, body, details = [], link, cta, firm, senderName, branding = {}, hasCidLogo = false }) {
+  const accent = branding.brand_button_color && branding.brand_button_color !== '#e91e63' ? branding.brand_button_color : '#a342a0';
+  const signoffName = senderName || firm || 'Pink Accounting';
 
   const detailRows = (details || [])
     .filter((d) => d && d.label && d.value)
     .map(
       (d) => `<tr>
-        <td style="padding:7px 14px 7px 0;font-size:13px;color:#6b7280;white-space:nowrap;vertical-align:top">${escHtml(d.label)}</td>
-        <td style="padding:7px 0;font-size:13px;color:#111827;font-weight:500;vertical-align:top">${escHtml(d.value)}</td>
+        <td style="padding:7px 14px 7px 0;font-size:13px;color:#6b5b73;white-space:nowrap;vertical-align:top">${escHtml(d.label)}</td>
+        <td style="padding:7px 0;font-size:13px;color:#18121e;font-weight:600;vertical-align:top">${escHtml(d.value)}</td>
       </tr>`
     )
     .join('');
@@ -165,37 +163,51 @@ function buildHtml({ heading, body, details = [], link, cta, firm, senderName, s
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => `<p style="margin:0 0 14px;font-size:14.5px;line-height:1.68;color:#374151;white-space:pre-line">${escHtml(p)}</p>`)
+    .map((p) => `<p style="margin:0 0 14px;font-size:14.5px;line-height:1.68;color:#37323e;white-space:pre-line">${escHtml(p)}</p>`)
     .join('');
 
   return `<!doctype html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background-color:#f4f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:#111827;-webkit-font-smoothing:antialiased">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f6;padding:32px 16px">
+<body style="margin:0;padding:0;background-color:#f7f4f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:#18121e;-webkit-font-smoothing:antialiased">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f7f4f8;padding:28px 14px">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#ffffff;border:1px solid #eadcf0;border-radius:12px;overflow:hidden">
+          <!-- Purple Portal Accent Bar -->
+          <tr>
+            <td style="height:4px;background-color:${accent};background-image:linear-gradient(90deg,${accent} 0%,#c84ec5 55%,#ff63f9 100%);font-size:0;line-height:0">&nbsp;</td>
+          </tr>
+
           <!-- Top Brand Header -->
           <tr>
-            <td style="padding:28px 36px 20px;border-bottom:1px solid #f0f0f3">
-              ${
-                hasCidLogo
-                  ? `<img src="cid:pink-logo" alt="${escHtml(firm)}" height="36" style="display:block;height:36px;width:auto;border:0" />`
-                  : `<div style="font-size:18px;font-weight:700;letter-spacing:-0.02em;color:#111827">${escHtml(firm)}</div>`
-              }
+            <td style="padding:24px 34px 18px;border-bottom:1px solid #f2ebf6">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:middle">
+                    ${
+                      hasCidLogo
+                        ? `<img src="cid:pink-logo" alt="${escHtml(firm)}" height="32" style="display:block;height:32px;width:auto;border:0" />`
+                        : `<div style="font-size:18px;font-weight:700;letter-spacing:-0.02em;color:#18121e">${escHtml(firm)}</div>`
+                    }
+                  </td>
+                  <td align="right" style="vertical-align:middle">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:#f5eaf8;color:#7e2c7c;font-size:11px;font-weight:600;letter-spacing:0.01em">Document Portal</span>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
 
           <!-- Main Body -->
           <tr>
-            <td style="padding:28px 36px 26px">
-              <h1 style="margin:0 0 18px;font-size:20px;font-weight:600;line-height:1.35;letter-spacing:-0.02em;color:#111827">${escHtml(heading)}</h1>
+            <td style="padding:28px 34px 26px">
+              <h1 style="margin:0 0 16px;font-size:19.5px;font-weight:700;line-height:1.35;letter-spacing:-0.02em;color:#18121e">${escHtml(heading)}</h1>
               ${bodyParagraphs}
 
               ${
                 detailRows
-                  ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 22px;padding:12px 16px;background-color:#f9fafb;border:1px solid #eceef2;border-radius:8px">
+                  ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 22px;padding:12px 16px;background-color:#faf7fb;border:1px solid #eadcf0;border-radius:8px">
                       ${detailRows}
                     </table>`
                   : ''
@@ -203,48 +215,21 @@ function buildHtml({ heading, body, details = [], link, cta, firm, senderName, s
 
               ${
                 link
-                  ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px">
+                  ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 6px">
                       <tr>
                         <td style="border-radius:8px;background-color:${accent}">
-                          <a href="${escHtml(link)}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">${escHtml(cta || 'Review & Sign')}</a>
+                          <a href="${escHtml(link)}" style="display:inline-block;padding:12px 26px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">${escHtml(cta || 'Review & Sign')}</a>
                         </td>
                       </tr>
                     </table>`
                   : ''
               }
 
-              <!-- Structured Pink Strategic Accounting Sign-Off -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;padding-top:20px;border-top:1px solid #eceef2">
-                <tr>
-                  <td style="border-left:3px solid ${accent};padding-left:14px">
-                    <p style="margin:0 0 6px;font-size:13px;color:#6b7280">Kind regards,</p>
-                    <p style="margin:0;font-size:14.5px;font-weight:600;color:#111827;letter-spacing:-0.01em">${escHtml(signoffName)}</p>
-                    <p style="margin:2px 0 0;font-size:12.5px;color:#4b5563">${escHtml(signoffTitle)}</p>
-                    <p style="margin:5px 0 0;font-size:12.5px"><a href="mailto:${escHtml(senderEmail || helpEmail)}" style="color:${accent};text-decoration:none;font-weight:500">${escHtml(senderEmail || helpEmail)}</a></p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Subtle Footer Strip -->
-          <tr>
-            <td style="padding:18px 36px;background-color:#f9fafb;border-top:1px solid #eceef2">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="vertical-align:middle">
-                    ${
-                      hasCidLogo
-                        ? `<img src="cid:pink-logo" alt="${escHtml(firm)}" height="20" style="display:block;height:20px;width:auto;border:0;margin-bottom:8px" />`
-                        : ''
-                    }
-                    <p style="margin:0;font-size:11.5px;line-height:1.55;color:#6b7280">
-                      ${branding.help_text ? `${escHtml(branding.help_text)} · ` : ''}Need assistance? Contact <a href="mailto:${escHtml(helpEmail)}" style="color:#374151;text-decoration:underline">${escHtml(helpEmail)}</a>
-                    </p>
-                    <p style="margin:6px 0 0;font-size:11px;color:#9ca3af">&copy; ${year} ${escHtml(firm)}. Electronic Document Signing.</p>
-                  </td>
-                </tr>
-              </table>
+              <!-- Single clean closing line (Exchange appends official firm signature below) -->
+              <p style="margin:24px 0 0;font-size:13.5px;line-height:1.6;color:#52495a">
+                Kind regards,<br />
+                <strong style="color:#18121e">${escHtml(signoffName)}</strong>
+              </p>
             </td>
           </tr>
         </table>
@@ -309,7 +294,7 @@ export async function sendMail({ ownerId, envelopeId, to, subject, heading, body
   const smtpCfg = getSmtpConfig(ownerId);
   const active = graphCfg || smtpCfg;
   const branding = active?.branding || {};
-  const firm = active?.firm || 'Pink Strategic Accounting';
+  const firm = active?.firm || 'Pink Accounting';
   const logo = getLogoBuffer(branding);
   const htmlContent = buildHtml({
     heading,

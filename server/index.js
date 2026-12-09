@@ -41,7 +41,7 @@ if (CORS_ORIGIN) {
     next();
   });
 }
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'pink-strategic-accounting-esign', mail: mailConfigured() }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'pink-accounting-esign', mail: mailConfigured() }));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
 let lastBase = process.env.APP_URL || `http://localhost:${PORT}`;
@@ -195,7 +195,7 @@ function inviteRecipient(env, r, req, { reminder = false } = {}) {
     ...(r.auth_method === 'otp_email' ? [{ label: 'Verification', value: '6-digit email verification code required' }] : []),
     ...(r.auth_method === 'access_code' ? [{ label: 'Verification', value: 'PIN code required' }] : []),
   ];
-  const intro = `${greeting}${owner.name} from ${owner.company || 'Pink Strategic Accounting'} has sent you ${docCount > 1 ? `${docCount} documents` : 'a document'} to ${verb}.${env.message ? `\n\n${env.message}` : ''}`;
+  const intro = `${greeting}${owner.name} from ${owner.company || 'Pink Accounting'} has sent you ${docCount > 1 ? `${docCount} documents` : 'a document'} to ${verb}.${env.message ? `\n\n${env.message}` : ''}`;
   return sendMail({
     ownerId: env.owner_id,
     envelopeId: env.id,
@@ -1010,9 +1010,9 @@ app.post('/api/team', auth, wrap(async (req, res) => {
   const mailResult = await sendMail({
     ownerId: req.user.id,
     to: email.trim(),
-    subject: `You have been invited to Pink Strategic Accounting E-Sign`,
+    subject: `You have been invited to Pink Accounting`,
     heading: `Welcome to the team, ${name.trim().split(/\s+/)[0]}`,
-    body: `${req.user.name} has created your internal staff account for ${req.user.company || 'Pink Strategic Accounting'}. Use the credentials below to sign in and update your password from Settings.`,
+    body: `${req.user.name} has created your internal staff account for ${req.user.company || 'Pink Accounting'}. Use the credentials below to sign in and update your password from Settings.`,
     details: [
       { label: 'Work Email', value: email.trim().toLowerCase() },
       { label: 'Temporary Password', value: tempPw },
@@ -1456,11 +1456,11 @@ async function bootstrapIfEmpty() {
     attach_signed_pdf: true,
     central_finalisation_email: 'admin@pinktax.com.au',
     enforce_2fa: true,
-    firm_stamp: 'APPROVED - PINK STRATEGIC ACCOUNTING',
+    firm_stamp: 'APPROVED - PINK ACCOUNTING',
     mail_provider: 'graph',
     graph_sender: 'admin@pinktax.com.au',
     brand_banner_color: '#ffffff',
-    brand_button_color: '#e91e63',
+    brand_button_color: '#a342a0',
     email_greeting: 'Hi {First Name},',
     help_email: 'admin@pinktax.com.au',
     help_text: '',
@@ -1480,4 +1480,4 @@ async function bootstrapIfEmpty() {
 
 bootstrapIfEmpty().catch((e) => console.error('[bootstrap] error:', e));
 
-app.listen(PORT, '0.0.0.0', () => console.log(`Pink Strategic Accounting E-Sign API running on http://0.0.0.0:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`Pink Accounting E-Sign API running on http://0.0.0.0:${PORT}`));

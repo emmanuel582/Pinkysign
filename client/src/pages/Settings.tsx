@@ -62,7 +62,7 @@ export default function Settings() {
     smtp_from_name: 'Pink Tax Accounting',
     brand_logo: '',
     brand_banner_color: '#ffffff',
-    brand_button_color: '#e91e63',
+    brand_button_color: '#a342a0',
     email_greeting: 'Hi {First Name},',
     help_email: 'admin@pinktax.com.au',
     help_text: '',
@@ -614,14 +614,16 @@ export default function Settings() {
                   </div>
                 </div>
 
-                {/* Clean White Editorial Email Preview (matches live outbound HTML) */}
-                <div className="rounded-xl border border-line bg-white text-[#111827] overflow-hidden self-start shadow-sm">
-                  <div className="px-4 py-3 border-b border-[#eceef2]">
+                {/* Clean Purple-Accented White Email Preview (matches live outbound HTML) */}
+                <div className="rounded-xl border border-[#eadcf0] bg-white text-[#111827] overflow-hidden self-start shadow-sm">
+                  <div className="h-1 w-full" style={{ background: `linear-gradient(90deg, ${practice.brand_button_color || '#a342a0'} 0%, #ff63f9 100%)` }} />
+                  <div className="px-4 py-3 border-b border-[#f0eaf4] flex items-center justify-between">
                     {practice.brand_logo ? (
                       <img src={practice.brand_logo} alt="Logo" className="h-6 max-w-[140px] object-contain" />
                     ) : (
-                      <img src="/pink-logo.png" alt="Pink Strategic Accounting" className="h-6 w-auto object-contain" />
+                      <img src="/pink-logo.png" alt="Pink Accounting" className="h-6 w-auto object-contain" />
                     )}
+                    <span className="rounded-full bg-[#f5eaf8] px-2 py-0.5 text-[9.5px] font-semibold text-[#8b2f88]">Document Portal</span>
                   </div>
                   <div className="p-4 space-y-2.5 text-[11px]">
                     <div className="text-[13px] font-semibold text-[#111827]">Quarterly BAS</div>
@@ -630,14 +632,12 @@ export default function Settings() {
                       Please review and sign your documents.
                     </div>
                     <div className="pt-1">
-                      <span className="inline-block rounded-md px-3.5 py-1.5 text-[11px] font-semibold text-white" style={{ background: practice.brand_button_color || '#e91e63' }}>
+                      <span className="inline-block rounded-md px-3.5 py-1.5 text-[11px] font-semibold text-white" style={{ background: practice.brand_button_color || '#a342a0' }}>
                         Review &amp; Sign
                       </span>
                     </div>
-                    <div className="pt-2.5 border-t border-[#eceef2] text-[10px] text-[#6b7280] space-y-0.5">
-                      <div>Kind regards,</div>
-                      <div className="font-semibold text-[#111827]">{profile.name || 'Emmanuel Oyebimpe'}</div>
-                      <div>{profile.company}</div>
+                    <div className="pt-2 text-[10.5px] text-[#6b7280]">
+                      Kind regards, {profile.name || 'Emmanuel Oyebimpe'}
                     </div>
                   </div>
                 </div>

@@ -311,13 +311,13 @@ export default function Sign() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-fg">
-      {/* Crisp Client Portal Header — Pink Strategic Accounting logo + neat single-row actions */}
+      {/* Crisp Client Portal Header — Pink Accounting logo + neat single-row actions */}
       <header
         className="sticky top-0 z-30 h-16 border-b border-line bg-[var(--bg-secondary)] dark:bg-[#0d0d0d] px-4 sm:px-6 flex items-center gap-4"
         style={branding?.bannerColor && branding.bannerColor !== '#141416' ? { backgroundColor: branding.bannerColor } : undefined}
       >
         {branding?.logo ? (
-          <img src={branding.logo} alt={owner.company || 'Pink Strategic Accounting'} className="h-7 max-w-[140px] object-contain shrink-0" />
+          <img src={branding.logo} alt={owner.company || 'Pink Accounting'} className="h-7 max-w-[140px] object-contain shrink-0" />
         ) : (
           <BrandLogo compact />
         )}

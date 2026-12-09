@@ -227,7 +227,7 @@ export async function appendCertificate(pdf, { envelope, documents = [], recipie
 export async function buildAuditReportPdf(certificate) {
   const pdf = await PDFDocument.create();
   await appendCertificate(pdf, certificate);
-  pdf.setProducer('Pink Strategic Accounting');
+  pdf.setProducer('Pink Accounting');
   pdf.setModificationDate(new Date());
   return Buffer.from(await pdf.save());
 }
@@ -279,7 +279,7 @@ export async function buildFinalPdf({ filePath, fields, wholeDocSigners = [], au
   }
 
   if (certificate) await appendCertificate(pdf, certificate);
-  pdf.setProducer('Pink Strategic Accounting');
+  pdf.setProducer('Pink Accounting');
   pdf.setModificationDate(new Date());
   return Buffer.from(await pdf.save());
 }

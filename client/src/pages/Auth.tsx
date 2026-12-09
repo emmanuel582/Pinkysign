@@ -50,7 +50,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
         <div className="font-satoshi m-auto w-full max-w-md px-2 sm:px-6 py-4">
           <div className="mb-8 sm:mb-10">
             <Link to="/" className="inline-flex items-center">
-              <img src="/pink-logo-dark.png" alt="Pink Strategic Accounting" className="h-9 w-auto object-contain" />
+              <img src="/pink-logo-dark.png" alt="Pink Accounting" className="h-9 w-auto object-contain" />
             </Link>
           </div>
 
