@@ -27,6 +27,7 @@ const TEMPLATE_CATEGORIES = [
   'General',
 ];
 import { EmptyState, Modal, PxxlFolderCard, PxxlPageHeader, Select, Spinner, TableFrame } from '../components/ui';
+import { BulkDocuments, BulkTemplates } from '../components/BulkIcons';
 import { UploadModal } from '../components/Layout';
 
 export default function Templates() {
@@ -184,7 +185,7 @@ export default function Templates() {
   return (
     <div className="space-y-4 animate-fade-in">
       <PxxlPageHeader
-        icon={LayoutTemplate}
+        icon={BulkTemplates}
         title="Templates"
         action={
           <div className="flex items-center gap-2">
@@ -236,60 +237,53 @@ export default function Templates() {
             <div className="grid place-items-center py-20"><Spinner /></div>
           ) : filteredBundleTpls.length === 0 ? (
             <EmptyState
-              icon={LayoutTemplate}
+              icon={BulkTemplates}
               title="No bundle templates"
               action={<button className="btn-primary btn-sm" onClick={() => setEditBt({ name: '', subject: '', body: '', category: 'Tax Return', tags: '' })}><Plus size={14} /> New Bundle Template</button>}
             />
           ) : (
-            <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredBundleTpls.map((bt) => (
-                <PxxlFolderCard
-                  key={bt.id}
-                  title={bt.name}
-                  previewLabel={bt.subject || bt.name}
-                  previewMeta={bt.category || 'Bundle'}
-                  footerIcon={<FileText size={12} className="shrink-0 text-soft" />}
-                  footerText={bt.category || 'General'}
-                  statusDot="bg-[#c084fc]"
-                  statusTime={bt.tags ? bt.tags.split(',')[0].trim() : 'Template'}
-                  onClick={() => {
-                    setActiveBundleTpl(bt);
-                    setUploadMode('send');
-                    setUploadOpen(true);
-                  }}
-                  actions={
-                    <>
-                      <button
-                        type="button"
-                        className="btn-primary !h-7 !px-2.5 !text-[11px]"
-                        onClick={() => {
-                          setActiveBundleTpl(bt);
-                          setUploadMode('send');
-                          setUploadOpen(true);
-                        }}
-                      >
-                        <Send size={11} /> Use
-                      </button>
-                      <button
-                        type="button"
-                        className="grid h-7 w-7 place-items-center rounded-md bg-black/50 light:bg-white/90 text-white light:text-zinc-800 hover:bg-black/70 transition"
-                        title="Edit template"
-                        onClick={() => setEditBt(bt)}
-                      >
-                        <PenLine size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        className="grid h-7 w-7 place-items-center rounded-md bg-black/50 light:bg-white/90 text-white light:text-zinc-800 hover:text-red-400 transition"
-                        title="Delete"
-                        onClick={() => delBundleTemplate(bt)}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </>
-                  }
-                />
-              ))}
+            <div className="p-2">
+              <div className="rounded-[1rem] bg-[var(--frame-outer)] p-1.5">
+                <div className="overflow-hidden rounded-[0.75rem] bg-[var(--frame-inner)] p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                  {filteredBundleTpls.map((bt) => (
+                    <PxxlFolderCard
+                      key={bt.id}
+                      title={bt.name}
+                      previewLabel={bt.subject || bt.name}
+                      previewMeta={bt.category || 'Bundle'}
+                      footerIcon={<BulkTemplates size={13} className="shrink-0 text-soft" />}
+                      footerText={bt.category || 'General'}
+                      statusDot="bg-zinc-400/60"
+                      statusTime={bt.tags ? bt.tags.split(',')[0].trim() : 'Template'}
+                      onClick={() => {
+                        setActiveBundleTpl(bt);
+                        setUploadMode('send');
+                        setUploadOpen(true);
+                      }}
+                      actions={
+                        <>
+                          <button
+                            type="button"
+                            className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white/80 light:text-zinc-700 hover:text-white light:hover:text-black transition"
+                            title="Edit template"
+                            onClick={() => setEditBt(bt)}
+                          >
+                            <PenLine size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white/80 light:text-zinc-700 hover:text-red-400 transition"
+                            title="Delete"
+                            onClick={() => delBundleTemplate(bt)}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </>
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           )}
         </TableFrame>
@@ -299,7 +293,7 @@ export default function Templates() {
             <div className="grid place-items-center py-20"><Spinner /></div>
           ) : rows.length === 0 ? (
             <EmptyState
-              icon={FileText}
+              icon={BulkDocuments}
               title="No PDF templates"
               action={<button className="btn-primary btn-sm" onClick={() => { setActiveBundleTpl(null); setUploadMode('template'); setUploadOpen(true); }}><Plus size={14} /> New PDF Template</button>}
             />

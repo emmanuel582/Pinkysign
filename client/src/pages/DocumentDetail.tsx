@@ -325,7 +325,7 @@ export default function DocumentDetail() {
                           href={`/api/envelopes/${env.id}/documents/${d.id}/file`}
                           target="_blank"
                           rel="noreferrer"
-                          className="truncate text-fg hover:text-[#ff63f9] transition flex items-center gap-1.5 min-w-0"
+                          className="truncate text-fg hover:underline transition flex items-center gap-1.5 min-w-0"
                         >
                           <FileText size={13} className="text-soft shrink-0" />
                           <span className="truncate">{d.order_index}. {d.title}</span>

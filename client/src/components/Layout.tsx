@@ -3,11 +3,11 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import {
-  ChevronDown, ChevronLeft, ChevronsUpDown, FileText, Menu, Moon, Plus, Search, Sun, Trash2, Upload, User as UserIcon, X,
+  ChevronDown, ChevronLeft, ChevronsUpDown, Menu, Moon, Plus, Search, Sun, Trash2, X,
 } from 'lucide-react';
 import {
   BulkBell, BulkContacts, BulkCsv, BulkDocuments, BulkEntities, BulkInbox, BulkOutbox, BulkOverview,
-  BulkPower, BulkPractice, BulkSend, BulkSettings, BulkSignature, BulkTemplates, BulkUsage, BulkVerify,
+  BulkPower, BulkPractice, BulkSend, BulkSettings, BulkSignature, BulkTemplates, BulkUpload, BulkUsage, BulkUser, BulkVerify,
 } from './BulkIcons';
 import { playSound } from '../lib/sound';
 import { ACCOUNTING_CATEGORIES, api, type ClientEntity, type Envelope } from '../lib/api';
@@ -150,7 +150,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <nav className="space-y-0.5 pt-1">
               {[
-                { id: 'account', label: 'Profile', icon: UserIcon, to: '/settings' },
+                { id: 'account', label: 'Profile', icon: BulkUser, to: '/settings' },
                 { id: 'practice', label: 'Practice Defaults', icon: BulkPractice, to: '/settings?tab=practice' },
                 { id: 'branding', label: 'Branding & Templates', icon: BulkTemplates, to: '/settings?tab=branding' },
                 { id: 'email', label: 'Email Delivery', icon: BulkOutbox, to: '/settings?tab=email' },
@@ -528,18 +528,17 @@ export function UploadModal({
       <div className="space-y-4">
         <label
           className={clsx(
-            'flex flex-col items-center justify-center rounded-xl border border-dashed py-8 px-6 text-center cursor-pointer transition',
-            files.length ? 'border-[#ff63f9]/50 bg-[#ff63f9]/[0.05]' : 'border-line-muted hover:border-[#ff63f9]/45 bg-[var(--frame-inner)]'
+            'flex flex-col items-center justify-center rounded-xl border pxxl-dot-canvas py-9 px-6 text-center cursor-pointer transition',
+            files.length ? 'border-line-muted' : 'border-[var(--arch-border)] hover:border-line-muted'
           )}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
         >
-          <Upload size={22} className="text-soft" />
-          <div className="mt-2 text-[13.5px] font-medium text-fg">
-            Upload PDF or image files
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--pxxl-project-info-bg)] border border-line text-soft">
+            <BulkUpload size={19} />
           </div>
-          <div className="mt-1 text-[11px] text-soft">
-            PDF, PNG, JPG · Max 25 MB each
+          <div className="mt-3 text-[13.5px] font-medium text-fg">
+            Upload PDF or image files
           </div>
           <input type="file" multiple accept="application/pdf,image/png,image/jpeg" className="hidden" onChange={(e) => addFiles(e.target.files)} />
         </label>
@@ -548,7 +547,7 @@ export function UploadModal({
           <div className="space-y-1.5 max-h-[140px] overflow-y-auto">
             {files.map((f, idx) => (
               <div key={`${f.name}-${idx}`} className="flex items-center gap-2.5 rounded-lg bg-[var(--frame-inner)] px-3 py-2 text-[12.5px]">
-                <FileText size={14} className="text-soft shrink-0" />
+                <BulkDocuments size={15} className="text-soft shrink-0" />
                 <span className="truncate flex-1 text-fg">{f.name}</span>
                 <span className="text-[11px] font-mono text-soft">{(f.size / 1024).toFixed(0)} KB</span>
                 <button type="button" onClick={() => setFiles((arr) => arr.filter((_, i) => i !== idx))} className="text-soft hover:text-danger">

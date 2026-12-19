@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { BarChart3, Download } from 'lucide-react';
 import { api } from '../lib/api';
 import { PxxlPageHeader, SettingCard, Spinner } from '../components/ui';
+import { BulkUsage } from '../components/BulkIcons';
 
 export default function Usage() {
   const [range, setRange] = useState<'24h' | '7d' | '30d'>('30d');
@@ -23,7 +24,7 @@ export default function Usage() {
   return (
     <div className="space-y-5 animate-fade-in">
       <PxxlPageHeader
-        icon={BarChart3}
+        icon={BulkUsage}
         title="Reports"
         border
         action={

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { Building2, Edit3, FileText, Loader2, Plus, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { api, ENTITY_TYPES, type ClientEntity } from '../lib/api';
 import { EmptyState, Modal, PxxlPageHeader, Select, Spinner, TableFrame } from '../components/ui';
+import { BulkEntities } from '../components/BulkIcons';
 
 export default function Entities() {
   const [rows, setRows] = useState<ClientEntity[]>([]);
@@ -70,7 +71,7 @@ export default function Entities() {
   return (
     <div className="space-y-4 animate-fade-in">
       <PxxlPageHeader
-        icon={Building2}
+        icon={BulkEntities}
         title="Clients"
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -95,7 +96,7 @@ export default function Entities() {
           <div className="grid place-items-center py-20"><Spinner /></div>
         ) : rows.length === 0 ? (
           <EmptyState
-            icon={Building2}
+            icon={BulkEntities}
             title="No clients"
             action={<button className="btn-primary btn-sm" onClick={syncXero}><RefreshCw size={14} /> Sync from Xero</button>}
           />

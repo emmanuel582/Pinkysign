@@ -9,6 +9,7 @@ import { api, timeAgo, type Envelope } from '../lib/api';
 import { playSound } from '../lib/sound';
 import { useAuth } from '../lib/auth';
 import { Avatar, EmptyState, Spinner, StatusBadge } from '../components/ui';
+import { BulkDocuments } from '../components/BulkIcons';
 import { UploadModal } from '../components/Layout';
 
 export default function Dashboard() {
@@ -188,7 +189,7 @@ export default function Dashboard() {
           {recent.length === 0 ? (
             <div className="pxxl-strip overflow-hidden">
               <EmptyState
-                icon={FileText}
+                icon={BulkDocuments}
                 title="No documents yet"
                 action={
                   <button className="btn-primary" onClick={() => setUploadMode('send')}>

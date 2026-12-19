@@ -1,13 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Loader2, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import clsx from 'clsx';
 import { initialsOf, type EnvStatus } from '../lib/api';
 import { playSound } from '../lib/sound';
 import { AsciiMatrix } from './AsciiMatrix';
 
-export function Spinner({ size = 20, className }: { size?: number; className?: string }) {
-  return <Loader2 size={size} className={clsx('animate-spin text-soft', className)} />;
+/** Exact pxxl.app 3-dot spinning magenta triangle loader */
+export function Spinner({ size = 28, className }: { size?: number; className?: string }) {
+  const px = Math.max(16, size);
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      style={{ width: px, height: px }}
+      className={clsx(
+        "relative z-10 mx-auto animate-spin flex justify-center before:content-[''] before:absolute before:rounded-full before:bottom-0 before:-left-[0.06em] after:content-[''] after:absolute after:rounded-full after:bottom-0 after:-right-[0.06em] before:w-[48%] before:h-[48%] after:w-[48%] after:h-[48%] before:bg-[#ff63f9] after:bg-[#ff63f9]",
+        className
+      )}
+    >
+      <div className="absolute -top-[0.06em] rounded-full w-[48%] h-[48%] bg-[#ff63f9]" />
+    </div>
+  );
 }
 
 /** Exact pxxl.app flat solid avatar (used in topbar & tables — no neon border rings) */
@@ -219,8 +233,11 @@ export function StatusBadge({ status }: { status: EnvStatus | string }) {
 }
 
 /**
- * Exact pxxl.app intentional beveled folder card — recessed tray, subtly tilted paper sheets
- * peeking from the upper-right pocket, beveled diagonal folder tab lip, and clean dot footer.
+ * Exact 1:1 pxxl.app project folder card (extracted directly from app.pxxl.app/dashboard/projects):
+ * - Flat outer shell (#00000095 dark / #e9e3eb light), subtle hairline border, ZERO hover border or purple glow
+ * - 112px top media pocket with subtle + pattern & 3-layer yellow handwritten sticky paper
+ *   (blur-[1px] at rest -> blur-0 + -translate-y-2 lift on hover)
+ * - Exact 208x24 beveled SVG folder tab & flat info box (#131313 dark / #ffffff light)
  */
 export function PxxlFolderCard({
   title,
@@ -228,7 +245,7 @@ export function PxxlFolderCard({
   previewMeta,
   footerIcon,
   footerText,
-  statusDot = 'bg-[#c084fc]',
+  statusDot = 'bg-red-500/50',
   statusTime,
   onClick,
   actions,
@@ -243,71 +260,105 @@ export function PxxlFolderCard({
   onClick?: () => void;
   actions?: ReactNode;
 }) {
+  const gloria = { fontFamily: "'Gloria Hallelujah', 'Caveat', cursive" };
   return (
     <div
       onClick={onClick}
       className={clsx(
-        'group relative rounded-[18px] p-[6px] transition-all duration-200 select-none',
-        'bg-[#161619] light:bg-[#ebe6ef] border border-white/[0.06] light:border-[#ded6e5]',
-        onClick && 'cursor-pointer hover:border-[#a342a0]/45'
+        'group relative rounded-[0.5rem] bg-[var(--color-project-bg)] border border-[var(--color-project-border)] p-3 select-none',
+        onClick && 'cursor-pointer'
       )}
     >
-      {/* Inner recessed folder pocket */}
-      <div className="relative rounded-[13px] overflow-hidden bg-[#1e1d22] light:bg-[#f4eff7] pt-11">
-        {/* Stacked document paper sheets peeking out from behind folder lip */}
-        <div className="pointer-events-none absolute right-3.5 top-2.5 w-[44%] h-[68px]">
-          <div className="absolute inset-0 translate-y-1 translate-x-1 rotate-[4deg] rounded-md bg-[#2c2a30] light:bg-[#ece6c8] border border-white/[0.06] light:border-black/[0.06]" />
-          <div className="absolute inset-0 rotate-[1.5deg] rounded-md bg-[#34303a] light:bg-[#f8f2d4] border border-white/[0.08] light:border-black/[0.08] px-2.5 py-2 transition-transform duration-200 group-hover:-translate-y-1">
-            <div className="text-[9px] font-semibold text-white/75 light:text-zinc-800 truncate">
-              {previewLabel || title}
+      {/* Top Media Pocket (exact 7rem / 112px height) */}
+      <div className="relative h-[7rem] overflow-hidden rounded-t-[0.5rem] bg-[var(--color-surface-muted)]">
+        <div className="relative h-full w-full overflow-hidden">
+          <div className="absolute inset-0 hidden bg-white/[0.035] dark:block" />
+          <div className="pxxl-plus-pattern absolute inset-0 opacity-75" />
+
+          {/* 3-Layer Yellow Sticky Paper Stack (blurred 1px at rest, unblurs & lifts -8px on hover) */}
+          <div className="h-full w-full blur-[1px] transition-[filter] duration-500 group-hover:blur-0">
+            <div className="pointer-events-none absolute end-0 top-0 bottom-0 w-[13rem]" style={{ transform: 'translateX(35%)' }}>
+              <div className="relative h-full w-full transition-transform duration-300 ease-out group-hover:-translate-y-2">
+                <div
+                  className="absolute rounded-[2px] border"
+                  style={{
+                    background: 'var(--note-back)',
+                    borderColor: 'color-mix(in oklab, var(--note-text) 9%, transparent)',
+                    width: '88%', height: '72%', top: '48%', right: '6%', transform: 'rotate(10deg)',
+                  }}
+                />
+                <div
+                  className="absolute rounded-[2px] border"
+                  style={{
+                    background: 'var(--note-mid)',
+                    borderColor: 'color-mix(in oklab, var(--note-text) 12%, transparent)',
+                    width: '88%', height: '72%', top: '48%', right: '6%', transform: 'rotate(5deg)',
+                  }}
+                />
+                <div
+                  className="absolute flex flex-col gap-0.5 overflow-hidden rounded-[2px] border p-2 pb-5"
+                  style={{
+                    background: 'var(--note-front)',
+                    borderColor: 'color-mix(in oklab, var(--note-text) 19%, transparent)',
+                    width: '88%', height: '72%', top: '48%', right: '6%', transform: 'rotate(2deg)',
+                  }}
+                >
+                  <p className="line-clamp-2 break-words text-[9px] leading-tight" style={{ ...gloria, color: 'var(--note-text)' }}>
+                    {previewLabel || title}
+                  </p>
+                  {previewMeta && (
+                    <p className="mt-0.5 truncate text-[7px] leading-tight" style={{ ...gloria, color: 'var(--note-sub)' }}>
+                      {previewMeta}
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="mt-1 space-y-1">
-              <div className="h-[3px] w-4/5 rounded-full bg-white/15 light:bg-zinc-600/25" />
-              <div className="h-[3px] w-3/5 rounded-full bg-[#ff63f9]/35 light:bg-[#a342a0]/30" />
-            </div>
-            {previewMeta && (
-              <div className="mt-1.5 text-[7.5px] text-white/40 light:text-zinc-500 truncate">{previewMeta}</div>
-            )}
           </div>
+
+          {/* Subtle neutral top-left actions on hover (zero loud purple) */}
+          {actions && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute left-2 top-2 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+            >
+              {actions}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Exact pxxl.app 208x24 SVG Folder Tab + Bottom Info Panel */}
+      <div className="relative">
+        <div className="pointer-events-none absolute -top-[1.45rem] start-0 flex items-end">
+          <svg
+            className="text-[var(--pxxl-project-info-bg)]"
+            height="24"
+            width="208"
+            viewBox="0 0 208 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path d="M0 24 L0 6 Q0 0 10 0 L178 0 Q184 0 187 3 L208 24 Z" fill="currentColor" />
+          </svg>
         </div>
 
-        {/* Action controls tucked neatly in top-left pocket on hover */}
-        {actions && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute left-2.5 top-2.5 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            {actions}
-          </div>
-        )}
-
-        {/* Beveled folder tab lip (left tab higher, diagonal notch down to right shelf) */}
-        <div className="relative z-10">
-          <div className="flex items-end">
-            <div className="h-5 w-[52%] rounded-tl-[11px] bg-[#101013] light:bg-[#ffffff]" />
-            <svg viewBox="0 0 28 20" className="h-5 w-7 -ml-[1px] shrink-0 fill-[#101013] light:fill-[#ffffff]" preserveAspectRatio="none">
-              <path d="M0 0 C6 0, 10 2, 14 10 C18 18, 22 20, 28 20 L0 20 Z" />
-            </svg>
-            <div className="flex-1 h-0" />
-          </div>
-
-          {/* Front folder face */}
-          <div className="bg-[#101013] light:bg-[#ffffff] rounded-b-[12px] rounded-tr-[10px] px-4 pt-1 pb-3.5 -mt-[1px]">
-            <h3 className="text-[14.5px] font-semibold tracking-[-0.015em] text-fg truncate">
-              {title}
-            </h3>
-            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] text-soft">
-              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                {footerIcon}
-                <span className="truncate">{footerText}</span>
+        <div className="flex h-[4.2rem] flex-col justify-between rounded-b-[0.6rem] rounded-tr-[0.35rem] bg-[var(--pxxl-project-info-bg)] px-3 py-2">
+          <h3 className="-mt-1 text-[14.5px] font-medium tracking-[-0.015em] text-fg truncate pr-6">
+            {title}
+          </h3>
+          <div className="flex items-center justify-between gap-2 text-[11.5px] text-soft">
+            <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+              {footerIcon}
+              <span className="truncate">{footerText}</span>
+            </span>
+            {statusTime && (
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className={clsx('h-1.5 w-1.5 flex-shrink-0 rounded-full', statusDot)} />
+                <span>{statusTime}</span>
               </span>
-              {statusTime && (
-                <span className="inline-flex items-center gap-1.5 shrink-0 text-soft">
-                  <span className={clsx('h-1.5 w-1.5 rounded-full', statusDot)} />
-                  <span>{statusTime}</span>
-                </span>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { CheckCircle2, Download, FileSpreadsheet, Loader2, Plus, Send, Trash2, Upload, XCircle } from 'lucide-react';
 import { api, type Envelope } from '../lib/api';
 import { EmptyState, PxxlPageHeader, Select, Spinner } from '../components/ui';
+import { BulkCsv } from '../components/BulkIcons';
 
 function parseCsv(text: string): string[][] {
   return text
@@ -114,7 +115,7 @@ export default function BulkSend() {
   return (
     <div className="space-y-4 animate-fade-in">
       <PxxlPageHeader
-        icon={FileSpreadsheet}
+        icon={BulkCsv}
         title="Bulk Send"
         action={
           tpl ? (
@@ -132,7 +133,7 @@ export default function BulkSend() {
       {templates.length === 0 ? (
         <div className="card">
           <EmptyState
-            icon={FileSpreadsheet}
+            icon={BulkCsv}
             title="Create a template first"
             action={<Link to="/templates" className="btn-primary btn-sm">Go to Templates</Link>}
           />

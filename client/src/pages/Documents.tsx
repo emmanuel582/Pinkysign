@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ACCOUNTING_CATEGORIES, api, timeAgo, type BundleTag, type Envelope } from '../lib/api';
 import { Avatar, EmptyState, Modal, PxxlFolderCard, PxxlPageHeader, Select, Spinner, StatusBadge, TableFrame } from '../components/ui';
+import { BulkDocuments } from '../components/BulkIcons';
 import { UploadModal } from '../components/Layout';
 
 const TABS = [
@@ -144,7 +145,7 @@ export default function Documents() {
   return (
     <div className="space-y-4 animate-fade-in">
       <PxxlPageHeader
-        icon={FileText}
+        icon={BulkDocuments}
         title="Documents"
         action={
           <button className="btn-primary btn-sm" onClick={() => setUploadOpen(true)}>
@@ -230,66 +231,69 @@ export default function Documents() {
           <div className="grid place-items-center py-20"><Spinner /></div>
         ) : rows.length === 0 ? (
           <EmptyState
-            icon={FileText}
+            icon={BulkDocuments}
             title="No documents"
             action={<button className="btn-primary btn-sm" onClick={() => setUploadOpen(true)}><FilePlus2 size={14} /> New Request</button>}
           />
         ) : viewMode === 'grid' ? (
-          <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {rows.map((env) => {
-              const actionable = env.recipients.filter((r) => r.role !== 'cc');
-              const signedCount = actionable.filter((r) => r.status === 'signed').length;
-              const dotColor =
-                env.status === 'completed' ? 'bg-emerald-500'
-                : env.status === 'declined' || env.status === 'expired' ? 'bg-red-500'
-                : env.status === 'in_progress' ? 'bg-amber-400'
-                : env.status === 'sent' ? 'bg-[#c084fc]'
-                : 'bg-zinc-400';
-              return (
-                <PxxlFolderCard
-                  key={env.id}
-                  title={env.title}
-                  previewLabel={env.category || 'Document'}
-                  previewMeta={env.status === 'draft' ? `${env.recipients.length} recipients` : `${signedCount}/${actionable.length} signed`}
-                  footerIcon={<FileText size={12} className="shrink-0 text-soft" />}
-                  footerText={env.recipients[0]?.name || env.category || 'Document bundle'}
-                  statusDot={dotColor}
-                  statusTime={timeAgo(env.updated_at)}
-                  onClick={() => nav(env.status === 'draft' ? `/prepare/${env.id}` : `/documents/${env.id}`)}
-                  actions={
-                    <>
-                      {['sent', 'in_progress'].includes(env.status) && (
-                        <button
-                          type="button"
-                          onClick={() => remind(env)}
-                          className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white light:text-zinc-800 hover:text-[#ff63f9] transition"
-                          title="Send reminder"
-                        >
-                          <Bell size={12} />
-                        </button>
-                      )}
-                      {env.status === 'completed' && (
-                        <a
-                          href={`/api/envelopes/${env.id}/download`}
-                          className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white light:text-zinc-800 hover:text-emerald-400 transition"
-                          title="Download signed PDF"
-                        >
-                          <Download size={12} />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => del(env)}
-                        className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white light:text-zinc-800 hover:text-red-400 transition"
-                        title="Delete"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </>
-                  }
-                />
-              );
-            })}
+          <div className="p-2">
+            <div className="rounded-[1rem] bg-[var(--frame-outer)] p-1.5">
+              <div className="overflow-hidden rounded-[0.75rem] bg-[var(--frame-inner)] p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                {rows.map((env) => {
+                  const actionable = env.recipients.filter((r) => r.role !== 'cc');
+                  const signedCount = actionable.filter((r) => r.status === 'signed').length;
+                  const dotColor =
+                    env.status === 'completed' ? 'bg-emerald-500/75'
+                    : env.status === 'declined' || env.status === 'expired' ? 'bg-red-500/60'
+                    : env.status === 'in_progress' ? 'bg-amber-400/75'
+                    : 'bg-zinc-400/60';
+                  return (
+                    <PxxlFolderCard
+                      key={env.id}
+                      title={env.title}
+                      previewLabel={env.category || 'Document'}
+                      previewMeta={env.status === 'draft' ? `${env.recipients.length} recipients` : `${signedCount}/${actionable.length} signed`}
+                      footerIcon={<BulkDocuments size={13} className="shrink-0 text-soft" />}
+                      footerText={env.recipients[0]?.name || env.category || 'Document bundle'}
+                      statusDot={dotColor}
+                      statusTime={timeAgo(env.updated_at)}
+                      onClick={() => nav(env.status === 'draft' ? `/prepare/${env.id}` : `/documents/${env.id}`)}
+                      actions={
+                        <>
+                          {['sent', 'in_progress'].includes(env.status) && (
+                            <button
+                              type="button"
+                              onClick={() => remind(env)}
+                              className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white/80 light:text-zinc-700 hover:text-white light:hover:text-black transition"
+                              title="Send reminder"
+                            >
+                              <Bell size={12} />
+                            </button>
+                          )}
+                          {env.status === 'completed' && (
+                            <a
+                              href={`/api/envelopes/${env.id}/download`}
+                              className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white/80 light:text-zinc-700 hover:text-white light:hover:text-black transition"
+                              title="Download signed PDF"
+                            >
+                              <Download size={12} />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => del(env)}
+                            className="grid h-7 w-7 place-items-center rounded-md bg-black/55 light:bg-white/90 text-white/80 light:text-zinc-700 hover:text-red-400 transition"
+                            title="Delete"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </>
+                      }
+                    />
+                  );
+                })}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-line">
@@ -313,10 +317,10 @@ export default function Documents() {
                     className="flex items-center gap-3 min-w-0"
                   >
                     <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-card-inner text-soft">
-                      <FileText size={16} />
+                      <BulkDocuments size={17} />
                     </div>
                     <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                      <span className="text-[13.5px] font-medium text-fg truncate hover:text-[#ff63f9] transition">{env.title}</span>
+                      <span className="text-[13.5px] font-medium text-fg truncate">{env.title}</span>
                       {(env.doc_count || 1) > 1 && <span className="chip shrink-0">{env.doc_count} files</span>}
                       {env.due_at && ['sent', 'in_progress'].includes(env.status) && new Date(env.due_at) < new Date() && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-400">

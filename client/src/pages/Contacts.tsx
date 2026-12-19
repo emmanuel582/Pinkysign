@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Download, Edit3, Loader2, Plus, RefreshCw, Trash2, Upload, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { Avatar, EmptyState, Modal, PxxlPageHeader, Spinner, TableFrame } from '../components/ui';
+import { BulkContacts } from '../components/BulkIcons';
 
 export default function Contacts() {
   const [rows, setRows] = useState<any[]>([]);
@@ -77,7 +78,7 @@ export default function Contacts() {
   return (
     <div className="space-y-4 animate-fade-in">
       <PxxlPageHeader
-        icon={Users}
+        icon={BulkContacts}
         title="Contacts"
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +107,7 @@ export default function Contacts() {
           <div className="grid place-items-center py-20"><Spinner /></div>
         ) : rows.length === 0 ? (
           <EmptyState
-            icon={Users}
+            icon={BulkContacts}
             title="No contacts"
             action={<button className="btn-primary btn-sm" onClick={syncXero}><RefreshCw size={14} /> Sync from Xero</button>}
           />

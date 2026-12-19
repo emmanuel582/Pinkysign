@@ -199,3 +199,103 @@ export function BulkBell({ size = 16, className }: { size?: number; className?: 
     </svg>
   );
 }
+
+export function BulkUpload({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="3" y="12.5" width="18" height="8" rx="3" fill="currentColor" fillOpacity="0.35" />
+      <path d="M12 15V5.5M12 5.5 8.5 9M12 5.5 15.5 9" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function BulkCalendar({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="3" y="5" width="18" height="16" rx="3.5" fill="currentColor" fillOpacity="0.35" />
+      <path d="M3 8.5A3.5 3.5 0 0 1 6.5 5h11A3.5 3.5 0 0 1 21 8.5V10H3V8.5Z" fill="currentColor" />
+      <rect x="7" y="2.8" width="2" height="3.8" rx="1" fill="currentColor" />
+      <rect x="15" y="2.8" width="2" height="3.8" rx="1" fill="currentColor" />
+      <circle cx="8.5" cy="14" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="14" r="1.2" fill="currentColor" />
+      <circle cx="15.5" cy="14" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function BulkUser({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <circle cx="12" cy="8" r="4" fill="currentColor" />
+      <path d="M4.5 19.2c0-3.2 3.3-5.2 7.5-5.2s7.5 2 7.5 5.2c0 1-.8 1.8-1.8 1.8H6.3c-1 0-1.8-.8-1.8-1.8Z" fill="currentColor" fillOpacity="0.35" />
+    </svg>
+  );
+}
+
+export function BulkInitials({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="3" y="4" width="18" height="16" rx="3.5" fill="currentColor" fillOpacity="0.35" />
+      <path d="M7.5 9h9M12 9v7" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function BulkText({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="3" y="5" width="18" height="14" rx="3.5" fill="currentColor" fillOpacity="0.35" />
+      <rect x="6.5" y="9.5" width="11" height="2" rx="1" fill="currentColor" />
+      <rect x="6.5" y="13" width="7" height="2" rx="1" fill="currentColor" fillOpacity="0.8" />
+    </svg>
+  );
+}
+
+export function BulkCheck({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="currentColor" fillOpacity="0.35" />
+      <path d="M8.5 12.2 10.9 14.6 15.8 9.6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function BulkDropdown({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="3" y="5" width="18" height="14" rx="3.5" fill="currentColor" fillOpacity="0.35" />
+      <rect x="6.5" y="11" width="6.5" height="2" rx="1" fill="currentColor" />
+      <path d="M15 10.5 17 12.8 19 10.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function BulkRadio({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.35" />
+      <circle cx="12" cy="12" r="3.8" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function BulkAttach({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <rect x="4" y="3" width="16" height="18" rx="3.5" fill="currentColor" fillOpacity="0.35" />
+      <path d="M14.5 9.2v5.3a2.5 2.5 0 0 1-5 0V8.2a1.5 1.5 0 0 1 3 0v5.5a.6.6 0 0 1-1.2 0V9.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function BulkPalette({ size = 18, ...p }: P) {
+  return (
+    <svg {...base(size)} {...p}>
+      <path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 2.1-3.8 1.8 1.8 0 0 1 1.5-2.7H18a3 3 0 0 0 3-3A8.5 8.5 0 0 0 12 3Z" fill="currentColor" fillOpacity="0.35" />
+      <circle cx="8.5" cy="10" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="7.8" r="1.4" fill="currentColor" />
+      <circle cx="15.5" cy="10" r="1.4" fill="currentColor" />
+      <circle cx="8.5" cy="14" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}

@@ -3,14 +3,15 @@ import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import {
-  AlertTriangle, ArrowDown, Award, Check, CheckCircle2, Download, FileText, Flag, KeyRound,
-  Loader2, Minus, Moon, Paperclip, PenLine, Plus, Printer, ShieldCheck, Sun, UserCheck, Users, XCircle,
+  AlertTriangle, ArrowDown, Check, Download, Flag, KeyRound,
+  Loader2, Minus, Moon, Paperclip, Plus, Printer, Sun, UserCheck,
 } from 'lucide-react';
 import { api, ApiError, FIELD_META, fmtDate, type AttachmentRow, type BundleDocument, type Field, type Recipient } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { PdfPages } from '../components/PdfPages';
 import { SignaturePad } from '../components/SignaturePad';
 import { BrandLogo, Modal, Spinner, StatusBadge } from '../components/ui';
+import { BulkContacts, BulkDocuments, BulkSignature, BulkVerify } from '../components/BulkIcons';
 
 interface SignPayload {
   envelope: {
@@ -271,8 +272,8 @@ export default function Sign() {
         <div className="w-full max-w-[440px] rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-7 space-y-5">
           <BrandLogo />
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[#c084fc] text-xs font-medium mb-1">
-              {gate.mode === 'otp' ? <ShieldCheck size={14} /> : <KeyRound size={14} />}
+            <div className="inline-flex items-center gap-1.5 text-muted text-xs font-medium mb-1">
+              {gate.mode === 'otp' ? <BulkVerify size={15} /> : <KeyRound size={14} />}
               {gate.mode === 'otp' ? 'Verification Required' : 'Access Code Required'}
             </div>
             <h1 className="text-lg font-medium">{gate.title}</h1>
@@ -410,7 +411,7 @@ export default function Sign() {
               onClick={() => downloadFile('certificate', `${safeTitle} - Certificate of Completion.pdf`)}
               className="btn-secondary btn-sm hidden sm:inline-flex"
             >
-              <Award size={13} /> Certificate
+              <BulkVerify size={14} /> Certificate
             </button>
           )}
 
@@ -439,20 +440,18 @@ export default function Sign() {
             </div>
 
             {done && !done.reassigned && (
-              <div className={clsx(
-                'rounded-lg border px-3 py-2.5 text-[12px] flex items-start gap-2',
-                done.declined
-                  ? 'bg-red-500/8 border-red-500/20 text-red-400'
-                  : 'bg-emerald-500/8 border-emerald-500/20 text-emerald-400'
-              )}>
-                {done.declined ? <XCircle size={15} className="shrink-0 mt-0.5" /> : <CheckCircle2 size={15} className="shrink-0 mt-0.5" />}
-                <span>
+              <div className="rounded-[0.6rem] border border-[var(--color-project-border)] bg-[var(--pxxl-project-info-bg)] px-3.5 py-3 space-y-1">
+                <div className="flex items-center gap-2 text-[12.5px] font-medium text-fg">
+                  <span className={clsx('h-1.5 w-1.5 rounded-full shrink-0', done.declined ? 'bg-red-500' : 'bg-emerald-500')} />
+                  <span>{done.declined ? 'Document declined' : done.completed ? 'Signed and sealed' : 'Signature recorded'}</span>
+                </div>
+                <div className="text-[11.5px] text-soft pl-3.5">
                   {done.declined
-                    ? 'Document declined. Pink Accounting has been notified.'
+                    ? 'Pink Accounting has been notified.'
                     : done.completed
-                    ? 'Completed and sealed. Your signed PDF and Certificate of Completion are ready.'
-                    : 'Your signature has been recorded.'}
-                </span>
+                    ? 'Your signed PDF and Certificate of Completion are ready below.'
+                    : 'Waiting on remaining recipients.'}
+                </div>
               </div>
             )}
 
@@ -478,11 +477,8 @@ export default function Sign() {
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-white/[0.06] light:bg-black/[0.06] overflow-hidden">
                   <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${pct}%`,
-                      background: 'linear-gradient(90deg, #a342a0 0%, #ff63f9 100%)',
-                    }}
+                    className="h-full rounded-full transition-all duration-300 bg-[#ff63f990] light:bg-[#a93bb5]"
+                    style={{ width: `${pct}%` }}
                   />
                 </div>
 
@@ -499,7 +495,7 @@ export default function Sign() {
                     onClick={() => { setPadDraft(null); setPadModal({ fieldId: '__whole__', kind: 'signature' }); }}
                     className="btn-secondary btn-sm w-full justify-center"
                   >
-                    <PenLine size={13} /> {savedSig ? 'Update Signature' : 'Adopt Signature'}
+                    <BulkSignature size={14} /> {savedSig ? 'Update Signature' : 'Adopt Signature'}
                   </button>
                 )}
               </div>
@@ -519,7 +515,7 @@ export default function Sign() {
                   onClick={() => downloadFile('certificate', `${safeTitle} - Certificate of Completion.pdf`)}
                   className="btn-secondary btn-sm w-full justify-center"
                 >
-                  <Award size={13} /> Certificate of Completion
+                  <BulkVerify size={14} /> Certificate of Completion
                 </button>
               </div>
             )}
@@ -545,7 +541,7 @@ export default function Sign() {
                     onClick={() => pageEls.current[d.start_page]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                     className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
                   >
-                    <FileText size={14} className="text-soft shrink-0" />
+                    <BulkDocuments size={15} className="text-soft shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="text-[12.5px] font-medium text-fg truncate">{d.title}</div>
                       <div className="text-[11px] text-soft flex items-center gap-1.5">
@@ -603,7 +599,7 @@ export default function Sign() {
               {recipients.length > 0 && (
                 <div className="pt-2 border-t border-line space-y-2">
                   <div className="flex items-center justify-between text-[11.5px] font-medium text-fg">
-                    <span className="inline-flex items-center gap-1.5"><Users size={12} className="text-soft" /> Participants</span>
+                    <span className="inline-flex items-center gap-1.5"><BulkContacts size={13} className="text-soft" /> Participants</span>
                     <span className="text-soft tabular-nums">{recipients.filter((r) => r.status === 'signed').length}/{recipients.length}</span>
                   </div>
                   <div className="space-y-1.5">
@@ -651,8 +647,8 @@ export default function Sign() {
           )}
         </aside>
 
-        {/* Right Inset Rounded Document Canvas (exact pxxl.app surface) */}
-        <main className="flex-1 min-w-0 rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-transparent light:border-line overflow-y-auto px-3 sm:px-6 py-6">
+        {/* Right Inset Rounded Document Canvas (exact pxxl.app /preview #0b0b0b / #efeaf1 20x20 dot-grid) */}
+        <main className="flex-1 min-w-0 rounded-[20px] border border-[var(--arch-border)] pxxl-dot-canvas overflow-y-auto px-3 sm:px-6 py-6">
           <PdfPages
             url={`/api/sign/${token}/file`}
             headers={authHdrs}
@@ -715,7 +711,7 @@ export default function Sign() {
                             </>
                           ) : (
                             <>
-                              <PenLine size={13} className="text-[#a342a0] shrink-0" />
+                              <BulkSignature size={14} className="text-[#a342a0] shrink-0" />
                               <span className="truncate">{f.label || (f.type === 'initials' ? 'Click to initial' : 'Click to sign')}</span>
                             </>
                           )}

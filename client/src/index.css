@@ -61,6 +61,20 @@
   --pxxl-project-bg: #00000095;
   --pxxl-project-info-bg: #131313;
 
+  /* Exact pxxl.app sticky-note paper & preview architecture canvas tokens (Dark) */
+  --note-back: #2a2410;
+  --note-mid: #221e0d;
+  --note-front: #1c190a;
+  --note-text: #d4b84a90;
+  --note-sub: #a0883090;
+  --arch-color: #0b0b0b;
+  --arch-border: #ffffff0f;
+  --arch-dot-color: rgba(255, 255, 255, 0.14);
+  --arch-card: #211327;
+  --arch-card-border: #ffffff15;
+  --arch-control: #0d0d0d;
+  --arch-control-border: #ffffff25;
+
   --lp-ink: #ffffff;
   --lp-panel: #121212;
   --source-icon: #a8a8ad;
@@ -136,6 +150,21 @@ html[data-theme="light"] {
   --pxxl-text-soft: #1111117a;
   --pxxl-project-border: #0000000a;
   --pxxl-project-bg: #e9e3eb;
+  --pxxl-project-info-bg: #ffffff;
+
+  /* Exact pxxl.app sticky-note paper & preview architecture canvas tokens (Light) */
+  --note-back: #efe2a6;
+  --note-mid: #f5eab8;
+  --note-front: #fbf3cc;
+  --note-text: #6e5a1c;
+  --note-sub: #8c7633;
+  --arch-color: #efeaf1;
+  --arch-border: #2c1a341a;
+  --arch-dot-color: rgba(44, 26, 52, 0.22);
+  --arch-card: #ffffff;
+  --arch-card-border: #2c1a341a;
+  --arch-control: #ffffff;
+  --arch-control-border: #2c1a3426;
 
   --lp-ink: #111114;
   --lp-panel: #f7f4f8;
@@ -433,5 +462,22 @@ html.theme-switching *::after {
   .paper select,
   .paper textarea {
     color-scheme: light;
+  }
+
+  /* Exact pxxl.app /preview 20x20 dot-grid canvas surface */
+  .pxxl-dot-canvas {
+    background-color: var(--arch-color);
+    background-image: radial-gradient(circle, var(--arch-dot-color) 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-position: 10px 10px;
+  }
+
+  /* Subtle + pattern matching pxxl.app /images/pattern.png on project folder cards */
+  .pxxl-plus-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M11 7v8M7 11h8' stroke='rgba(255,255,255,0.09)' stroke-width='1'/%3E%3C/svg%3E");
+    background-size: 22px 22px;
+  }
+  html.light .pxxl-plus-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M11 7v8M7 11h8' stroke='rgba(44,26,52,0.08)' stroke-width='1'/%3E%3C/svg%3E");
   }
 }

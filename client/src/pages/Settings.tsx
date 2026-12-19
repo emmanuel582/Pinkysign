@@ -13,7 +13,7 @@ import { useAuth } from '../lib/auth';
 import { isSoundEnabled, playSound, setSoundEnabled } from '../lib/sound';
 import { SignaturePad } from '../components/SignaturePad';
 import { Avatar, Modal, PxxlPageHeader, Select, SettingCard } from '../components/ui';
-import { BulkContacts, BulkEntities, BulkOutbox, BulkPractice, BulkSignature, BulkTemplates, BulkVerify } from '../components/BulkIcons';
+import { BulkContacts, BulkEntities, BulkOutbox, BulkPalette, BulkPractice, BulkSignature, BulkTemplates, BulkUser, BulkVerify } from '../components/BulkIcons';
 
 type Tab = 'account' | 'practice' | 'branding' | 'email' | 'integrations' | 'team' | 'signature' | 'security';
 
@@ -317,10 +317,10 @@ export default function Settings() {
   };
 
   const tabs: { id: Tab; label: string; icon: any }[] = [
-    { id: 'account', label: 'Profile', icon: UserIcon },
-    { id: 'practice', label: 'Practice Defaults', icon: BulkPractice },
-    { id: 'branding', label: 'Branding & Templates', icon: BulkTemplates },
-    { id: 'email', label: 'Email Delivery', icon: BulkOutbox },
+    { id: 'account', label: 'Profile', icon: BulkUser },
+    { id: 'practice', label: 'Practice', icon: BulkPractice },
+    { id: 'branding', label: 'Branding', icon: BulkPalette },
+    { id: 'email', label: 'Email', icon: BulkOutbox },
     { id: 'integrations', label: 'Xero & XPM', icon: BulkEntities },
     { id: 'team', label: 'Team', icon: BulkContacts },
     { id: 'signature', label: 'Signatures', icon: BulkSignature },
@@ -335,31 +335,31 @@ export default function Settings() {
       <PxxlPageHeader
         icon={
           tab === 'practice' ? BulkPractice
-            : tab === 'branding' ? Palette
-            : tab === 'email' ? Mail
-            : tab === 'integrations' ? Building2
-            : tab === 'team' ? Users
-            : tab === 'security' ? Shield
-            : tab === 'signature' ? PenLine
-            : UserIcon
+            : tab === 'branding' ? BulkPalette
+            : tab === 'email' ? BulkOutbox
+            : tab === 'integrations' ? BulkEntities
+            : tab === 'team' ? BulkContacts
+            : tab === 'security' ? BulkVerify
+            : tab === 'signature' ? BulkSignature
+            : BulkUser
         }
         title={tabs.find((t) => t.id === tab)?.label || 'Profile'}
         border
       />
 
-      {/* Exact pxxl.app horizontal sub-tab bar */}
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1.5">
+      {/* Exact pxxl.app single-row .ptl horizontal sub-tab bar */}
+      <div className="inline-flex items-center gap-1 rounded-[14px] border border-line bg-surface px-1.5 py-1.5 overflow-x-auto max-w-full">
         {tabs.map((t, idx) => (
-          <div key={t.id} className="flex items-center gap-1">
-            {idx > 0 && <span className="h-4 w-px bg-white/15 light:bg-black/15 mx-0.5" />}
+          <div key={t.id} className="flex items-center gap-1 shrink-0">
+            {idx > 0 && <span className="h-4 w-px bg-white/15 light:bg-black/15 mx-0.5 shrink-0" />}
             <button
               onMouseEnter={() => playSound('hover')}
               onClick={() => setTab(t.id)}
               className={clsx(
-                'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition',
+                'inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors',
                 tab === t.id
-                  ? 'bg-[#ff63f9]/55 text-white ring-1 ring-[#ff63f9]/70'
-                  : 'text-soft hover:text-fg hover:bg-white/[0.04]'
+                  ? 'bg-[#ff63f990] text-white ring-1 ring-[#ff63f9]/60 light:bg-white light:text-fg light:ring-black/10 light:shadow-sm'
+                  : 'text-[#6A6A6A] hover:text-fg'
               )}
             >
               <t.icon size={14} /> {t.label}
@@ -616,7 +616,7 @@ export default function Settings() {
 
                 {/* Clean Purple-Accented White Email Preview (matches live outbound HTML) */}
                 <div className="rounded-xl border border-[#eadcf0] bg-white text-[#111827] overflow-hidden self-start shadow-sm">
-                  <div className="h-1 w-full" style={{ background: `linear-gradient(90deg, ${practice.brand_button_color || '#a342a0'} 0%, #ff63f9 100%)` }} />
+                  <div className="h-1 w-full" style={{ background: practice.brand_button_color || '#a342a0' }} />
                   <div className="px-4 py-3 border-b border-[#f0eaf4] flex items-center justify-between">
                     {practice.brand_logo ? (
                       <img src={practice.brand_logo} alt="Logo" className="h-6 max-w-[140px] object-contain" />

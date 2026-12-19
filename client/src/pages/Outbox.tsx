@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { Check, Copy, ExternalLink, Mail, RefreshCw } from 'lucide-react';
 import { api, fmtDateTime } from '../lib/api';
 import { EmptyState, PxxlPageHeader, Spinner, TableFrame } from '../components/ui';
+import { BulkOutbox } from '../components/BulkIcons';
 
 export default function Outbox() {
   const [rows, setRows] = useState<any[]>([]);
@@ -26,7 +27,7 @@ export default function Outbox() {
   return (
     <div className="space-y-4 animate-fade-in">
       <PxxlPageHeader
-        icon={Mail}
+        icon={BulkOutbox}
         title="Sent Emails"
         action={<button className="btn-secondary btn-sm" onClick={load}><RefreshCw size={14} /> Refresh</button>}
       />
@@ -35,7 +36,7 @@ export default function Outbox() {
         {loading ? (
           <div className="grid place-items-center py-20"><Spinner /></div>
         ) : rows.length === 0 ? (
-          <EmptyState icon={Mail} title="No sent emails" />
+          <EmptyState icon={BulkOutbox} title="No sent emails" />
         ) : (
           <div className="divide-y divide-line">
             {rows.map((m) => (

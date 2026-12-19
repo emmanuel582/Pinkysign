@@ -3,9 +3,9 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import {
-  ArrowLeft, ArrowRight, AtSign, Briefcase, Building2, CalendarDays, Check, ChevronDown, ChevronUp, CircleDot,
-  Copy, FilePlus2, FileText, GripVertical, KeyRound, ListChecks, Loader2, MousePointerClick, Paperclip,
-  PenLine, Plus, Save, Send, ShieldCheck, SquareCheck, Stamp, TextCursorInput, Trash2, Type, User as UserIcon, Users,
+  ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp,
+  Copy, FilePlus2, GripVertical, KeyRound, Loader2, MousePointerClick,
+  PenLine, Plus, Save, Send, ShieldCheck, Trash2, Users,
 } from 'lucide-react';
 import {
   ACCOUNTING_CATEGORIES, api, uid, COLORS, FIELD_META,
@@ -14,11 +14,15 @@ import {
 import { useAuth } from '../lib/auth';
 import { PdfPages } from '../components/PdfPages';
 import { Avatar, Modal, Select, Spinner } from '../components/ui';
+import {
+  BulkAttach, BulkCalendar, BulkCheck, BulkDocuments, BulkDropdown, BulkEntities, BulkInitials,
+  BulkOutbox, BulkPractice, BulkRadio, BulkSignature, BulkStamp, BulkText, BulkUser,
+} from '../components/BulkIcons';
 
 export const FIELD_ICONS: Record<FieldType, any> = {
-  signature: PenLine, initials: Type, date: CalendarDays, name: UserIcon, email: AtSign, company: Building2,
-  title: Briefcase, text: TextCursorInput, checkbox: SquareCheck, dropdown: ListChecks,
-  radio: CircleDot, stamp: Stamp, attachment: Paperclip,
+  signature: BulkSignature, initials: BulkInitials, date: BulkCalendar, name: BulkUser, email: BulkOutbox, company: BulkEntities,
+  title: BulkPractice, text: BulkText, checkbox: BulkCheck, dropdown: BulkDropdown,
+  radio: BulkRadio, stamp: BulkStamp, attachment: BulkAttach,
 };
 const PALETTE: FieldType[] = [
   'signature', 'initials', 'date', 'name', 'email', 'company', 'title',
@@ -132,31 +136,39 @@ export default function Prepare() {
 
   return (
     <div className="h-screen flex flex-col bg-dash text-fg">
-      {/* Topbar — single crisp line with zero wrapping */}
-      <header className="h-14 shrink-0 flex items-center gap-3 px-4 border-b border-line bg-[var(--bg)]">
+      {/* Topbar — exact pxxl.app flat shell bar + .ptl segmented step pill */}
+      <header className="h-14 shrink-0 flex items-center gap-3 px-4 bg-[var(--bg)]">
         <Link to={isTemplate ? '/templates' : '/documents'} className="btn-icon" title="Back"><ArrowLeft size={16} /></Link>
         <div className="h-5 w-px bg-line" />
-        <FileText size={15} className="text-soft shrink-0" />
+        <BulkDocuments size={16} className="text-soft shrink-0" />
         <input
           value={meta.title}
           onChange={(e) => updMeta({ title: e.target.value })}
-          className="bg-transparent outline-none font-medium text-[14px] min-w-0 w-[210px] xl:w-[270px] truncate hover:bg-btn-hover focus:bg-btn-hover rounded-md px-2 py-1"
+          className="bg-transparent outline-none font-medium text-[14px] min-w-0 w-[200px] xl:w-[260px] truncate hover:bg-white/[0.06] light:hover:bg-black/[0.04] focus:bg-white/[0.06] light:focus:bg-black/[0.04] rounded-md px-2 py-1"
         />
         {isTemplate && <span className="chip shrink-0">Template</span>}
         <div className="flex-1" />
-        <nav className="hidden md:flex items-center gap-1 shrink-0">
-          {steps.map((s, i) => (
-            <button
-              key={s.id}
-              onClick={() => i < stepIdx ? setStep(s.id) : go(s.id)}
-              className={clsx('flex items-center gap-2 px-3 py-1.5 rounded-md text-[12.5px] whitespace-nowrap transition', s.id === step ? 'bg-btn-hover text-fg' : 'text-soft hover:text-muted')}
-            >
-              <span className={clsx('grid place-items-center h-5 w-5 rounded-full text-[11px] font-semibold shrink-0', i < stepIdx ? 'bg-[#ff63f9]/80 text-white' : s.id === step ? 'bg-fg text-black' : 'bg-btn-hover text-soft')}>
-                {i < stepIdx ? <Check size={12} /> : i + 1}
-              </span>
-              {s.label}
-            </button>
-          ))}
+        <nav className="hidden md:flex items-center gap-0.5 rounded-[14px] border border-line bg-[var(--color-surface)] p-1 shrink-0">
+          {steps.map((s, i) => {
+            const active = s.id === step;
+            return (
+              <button
+                key={s.id}
+                onClick={() => i < stepIdx ? setStep(s.id) : go(s.id)}
+                className={clsx(
+                  'flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-[12px] font-medium whitespace-nowrap transition-colors',
+                  active
+                    ? 'bg-[#ff63f990] text-white ring-1 ring-[#ff63f9]/60 light:bg-white light:text-fg light:ring-black/10 light:shadow-sm'
+                    : 'text-[#6A6A6A] hover:text-fg'
+                )}
+              >
+                <span className={clsx('grid place-items-center h-4 w-4 rounded-full text-[10px] font-semibold shrink-0', active ? 'bg-white/20 text-white light:bg-black/10 light:text-fg' : i < stepIdx ? 'bg-white/15 text-fg light:bg-black/10' : 'bg-white/[0.06] text-soft light:bg-black/[0.06]')}>
+                  {i < stepIdx ? <Check size={10} /> : i + 1}
+                </span>
+                {s.label}
+              </button>
+            );
+          })}
         </nav>
         <div className="flex-1" />
         <span className="text-[11.5px] text-soft hidden xl:block whitespace-nowrap">{saving ? 'Saving…' : dirty ? 'Unsaved' : 'Saved'}</span>
@@ -300,7 +312,7 @@ function RecipientsStep({ env, onEnvRefresh, recipients, setRecipients, meta, up
           <div className="rounded-md bg-[var(--frame-inner)] divide-y divide-line">
             {docs.map((d: any) => (
               <div key={d.id} className="px-4 py-3 flex flex-wrap items-center gap-3 text-xs">
-                <FileText size={15} className="text-soft shrink-0" />
+                <BulkDocuments size={16} className="text-soft shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium text-fg truncate">{d.title}</div>
                   <div className="text-[11px] text-soft">Pages {d.start_page}–{d.start_page + d.page_count - 1}</div>
@@ -444,7 +456,7 @@ function RecipientsStep({ env, onEnvRefresh, recipients, setRecipients, meta, up
 
             <div className="flex flex-wrap gap-2 pt-2">
               <button className="btn-secondary btn-sm" onClick={() => add()}><Plus size={13} /> Add {isTemplate ? 'Role' : 'Recipient'}</button>
-              {!isTemplate && !hasMe && <button className="btn-ghost btn-sm" onClick={() => add({ name: me.name, email: me.email })}><UserIcon size={13} /> Add Myself</button>}
+              {!isTemplate && !hasMe && <button className="btn-ghost btn-sm" onClick={() => add({ name: me.name, email: me.email })}><BulkUser size={14} /> Add Myself</button>}
             </div>
           </div>
         </section>
@@ -682,15 +694,15 @@ function FieldsStep({ env, recipients, fields, setFields, isSelf }: { env: Envel
   const counts = useMemo(() => Object.fromEntries(recipients.map((r) => [r.id, fields.filter((f) => f.recipient_id === r.id).length])), [recipients, fields]);
 
   return (
-    <div className="flex-1 flex min-h-0">
-      {/* Left: recipients + 13-field palette */}
-      <aside className="w-[260px] shrink-0 border-r border-line bg-[var(--bg)] flex flex-col min-h-0">
+    <div className="flex-1 flex min-h-0 bg-[var(--bg)] px-2.5 pb-2.5 gap-2.5">
+      {/* Left: recipients + 13-field palette (calm pxxl neutral panel) */}
+      <aside className="w-[252px] shrink-0 rounded-[1rem] border border-[var(--arch-card-border)] bg-[var(--dashboard-page-bg)] flex flex-col min-h-0 overflow-hidden">
         {!isSelf && (
           <div className="p-3 border-b border-line">
             <div className="label !mb-2">Placing fields for</div>
             <div className="space-y-1">
               {recipients.filter((r) => r.role !== 'cc').map((r) => (
-                <button key={r.id} onClick={() => setActive(r.id)} className={clsx('w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition', active === r.id ? 'bg-[#1c1c1c] light:bg-black/[0.06] ring-1 ring-line-muted' : 'hover:bg-btn-surface')}>
+                <button key={r.id} onClick={() => setActive(r.id)} className={clsx('w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition', active === r.id ? 'bg-[var(--stat-card-bg)] text-fg' : 'text-muted hover:text-fg hover:bg-white/[0.04] light:hover:bg-black/[0.04]')}>
                   <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: r.color }} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[12.5px] truncate">{r.name || r.role_name || 'Unnamed'}</span>
@@ -703,47 +715,43 @@ function FieldsStep({ env, recipients, fields, setFields, isSelf }: { env: Envel
           </div>
         )}
         <div className="p-3 overflow-y-auto flex-1">
-          <div className="label !mb-2">Fields · drag or click</div>
+          <div className="label !mb-2">Fields</div>
           <div className="grid grid-cols-1 gap-0.5">
             {PALETTE.map((t) => {
               const Icon = FIELD_ICONS[t];
               return (
                 <div key={t} draggable onDragStart={(e) => { e.dataTransfer.setData('text/field-type', t); e.dataTransfer.effectAllowed = 'copy'; }}
                   onClick={() => setArmed(armed === t ? null : t)}
-                  className={clsx('flex items-center gap-2.5 rounded-lg px-2.5 h-8 text-[12.5px] cursor-grab active:cursor-grabbing transition border', armed === t ? 'border-[#ff63f9]/60 bg-[#ff63f9]/12 text-fg' : 'border-transparent text-muted hover:text-fg hover:bg-btn-hover')}>
-                  <span className="grid place-items-center h-5 w-5 rounded" style={{ background: `${activeRec?.color || '#888'}22`, color: activeRec?.color }}><Icon size={12} /></span>
+                  className={clsx('flex items-center gap-2.5 rounded-lg px-2.5 h-8 text-[12.5px] cursor-grab active:cursor-grabbing transition', armed === t ? 'bg-[var(--stat-card-bg)] text-fg ring-1 ring-line-muted' : 'text-muted hover:text-fg hover:bg-white/[0.04] light:hover:bg-black/[0.04]')}>
+                  <span className="grid place-items-center h-5 w-5 rounded bg-white/[0.06] light:bg-black/[0.05] text-soft"><Icon size={12} /></span>
                   {FIELD_META[t].label}
-                  <GripVertical size={12} className="ml-auto text-soft/40" />
+                  {armed === t ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#ff63f9]" /> : <GripVertical size={12} className="ml-auto text-soft/40" />}
                 </div>
               );
             })}
           </div>
-          {armed && <p className="mt-2.5 text-[11.5px] text-[#ff63f9] flex items-center gap-1.5"><MousePointerClick size={13} /> Click page to place {FIELD_META[armed].label}</p>}
-          <div className="mt-4 rounded-lg bg-white/[0.04] p-2.5 text-[11px] leading-relaxed text-soft">
-            <div><span className="kbd">Del</span> remove · <span className="kbd">Ctrl D</span> copy</div>
-            <div className="mt-1"><span className="kbd">←↑↓→</span> nudge · <span className="kbd">Shift</span> 5×</div>
-          </div>
+          {armed && <p className="mt-2.5 text-[11.5px] text-muted flex items-center gap-1.5"><MousePointerClick size={13} className="text-soft" /> Click page to place {FIELD_META[armed].label}</p>}
         </div>
       </aside>
 
-      {/* Center: Multi-Doc Jumper + PDF Canvas */}
-      <main className="flex-1 flex flex-col min-w-0">
+      {/* Center: Exact pxxl.app /preview #0b0b0b (#efeaf1 light) 20x20 dot-grid preparation canvas */}
+      <main className="flex-1 flex flex-col min-w-0 rounded-[20px] border border-[var(--arch-border)] pxxl-dot-canvas overflow-hidden">
         {docs.length > 1 && (
-          <div className="shrink-0 flex items-center gap-1.5 px-4 py-2 border-b border-line bg-[var(--bg)] overflow-x-auto">
+          <div className="shrink-0 flex items-center gap-1.5 px-4 py-2.5 border-b border-[var(--arch-border)] bg-[var(--arch-control)]/80 overflow-x-auto">
             {docs.map((d) => (
               <button
                 key={d.id}
                 onClick={() => pageEls.current[d.start_page]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.11] px-2.5 py-1 text-[11.5px] text-fg whitespace-nowrap transition"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--arch-control-border)] bg-[var(--arch-control)] hover:bg-white/[0.06] light:hover:bg-black/[0.04] px-2.5 py-1 text-[11.5px] text-fg whitespace-nowrap transition"
               >
-                <FileText size={12} className="text-soft" />
+                <BulkDocuments size={13} className="text-soft" />
                 <span>{d.order_index}. {d.title}</span>
                 <span className="text-[10px] text-soft uppercase">({d.action_type})</span>
               </button>
             ))}
           </div>
         )}
-        <div className="flex-1 overflow-y-auto" onClick={() => setSelected(null)}>
+        <div className="flex-1 overflow-y-auto px-4 py-6" onClick={() => setSelected(null)}>
           <PdfPages url={`/api/envelopes/${env.id}/file`} maxWidth={820}
             onPageRef={(p, el) => { pageEls.current[p] = el; }}
             pageProps={(page) => ({
@@ -782,8 +790,8 @@ function FieldsStep({ env, recipients, fields, setFields, isSelf }: { env: Envel
         </div>
       </main>
 
-      {/* Right: Field Properties */}
-      <aside className="w-[268px] shrink-0 border-l border-line bg-[var(--bg)] p-4 overflow-y-auto hidden lg:block">
+      {/* Right: Field Properties (calm pxxl neutral panel) */}
+      <aside className="w-[260px] shrink-0 rounded-[1rem] border border-[var(--arch-card-border)] bg-[var(--dashboard-page-bg)] p-4 overflow-y-auto hidden lg:block">
         {sel ? (
           <div className="space-y-4 animate-fade-in">
             <div className="flex items-center justify-between">
@@ -824,9 +832,8 @@ function FieldsStep({ env, recipients, fields, setFields, isSelf }: { env: Envel
           </div>
         ) : (
           <div className="text-center pt-14 px-2">
-            <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-xl bg-white/[0.04] text-soft"><MousePointerClick size={17} /></div>
+            <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[var(--frame-inner)] text-soft"><MousePointerClick size={17} /></div>
             <div className="font-medium text-sm">No field selected</div>
-            <p className="text-xs text-soft mt-1">Click or drag any field onto the document, then select it to edit properties.</p>
             <div className="mt-6 text-left space-y-2">
               {recipients.filter((r) => r.role !== 'cc').map((r) => (
                 <div key={r.id} className="flex items-center gap-2 text-xs">
@@ -867,7 +874,7 @@ function ReviewStep({ env, recipients, fields, meta, isSelf, onSend, sending, on
           </div>
         )}
         <div className="card p-5 flex items-center gap-4">
-          <div className="grid h-11 w-9 place-items-center rounded-md bg-white text-black/60"><FileText size={17} /></div>
+          <div className="grid h-11 w-9 place-items-center rounded-md bg-[var(--frame-inner)] text-soft"><BulkDocuments size={18} /></div>
           <div className="min-w-0 flex-1">
             <div className="font-medium truncate">{meta.title}</div>
             <div className="text-xs text-soft mt-0.5">{(env.documents?.length || 1)} doc{(env.documents?.length || 1) > 1 ? 's' : ''} · {env.page_count} page{env.page_count > 1 ? 's' : ''} · {fields.length} field{fields.length === 1 ? '' : 's'} · {meta.category}</div>

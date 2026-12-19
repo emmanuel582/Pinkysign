@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { ArrowRight, Inbox as InboxIcon, PenLine } from 'lucide-react';
 import { api, fmtDate, timeAgo } from '../lib/api';
 import { EmptyState, PxxlPageHeader, Spinner, StatusBadge, TableFrame } from '../components/ui';
+import { BulkInbox } from '../components/BulkIcons';
 
 export default function Inbox() {
   const [items, setItems] = useState<any[]>([]);
@@ -20,13 +21,13 @@ export default function Inbox() {
 
   return (
     <div className="space-y-4 animate-fade-in">
-      <PxxlPageHeader icon={InboxIcon} title="Inbox" />
+      <PxxlPageHeader icon={BulkInbox} title="Inbox" />
 
       <TableFrame>
         {loading ? (
           <div className="grid place-items-center py-20"><Spinner /></div>
         ) : items.length === 0 ? (
-          <EmptyState icon={InboxIcon} title="No documents awaiting signature" />
+          <EmptyState icon={BulkInbox} title="No documents awaiting signature" />
         ) : (
           <div className="divide-y divide-line">
             {items.map((item) => (

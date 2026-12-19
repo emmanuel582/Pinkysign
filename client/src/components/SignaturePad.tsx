@@ -175,7 +175,7 @@ export function SignaturePad({ kind, defaultName, onChange }: { kind: 'signature
       )}
 
       {tab === 'upload' && (
-        <label className="paper flex h-[180px] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-black/15 text-black/50 hover:border-brand/60 transition"
+        <label className="paper flex h-[180px] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-black/15 text-black/50 hover:border-black/30 transition"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
           {uploaded ? <img src={uploaded} className="max-h-[140px] max-w-[85%] object-contain" /> : (<><Upload size={22} /><span className="mt-2 text-sm">Upload an image of your {kind}</span><span className="text-xs mt-1">PNG or JPG · white background is removed</span></>)}
           <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
