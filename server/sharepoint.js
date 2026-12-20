@@ -179,12 +179,14 @@ export async function fileCompletedEnvelopeToSharePoint({ ownerId, envelopeId, f
     const owner = db.prepare('SELECT name, email, company FROM users WHERE id = ?').get(env.owner_id);
     const documents = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
     const recipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+    const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(env.id);
     const events = db.prepare('SELECT * FROM events WHERE envelope_id = ? ORDER BY id').all(env.id);
     const attachments = db.prepare('SELECT * FROM attachments WHERE envelope_id = ? ORDER BY created_at').all(env.id);
     const certBuf = await buildAuditReportPdf({
       envelope: env,
       documents,
       recipients,
+      fields,
       events,
       attachments,
       docHash: env.doc_hash,

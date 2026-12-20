@@ -1103,9 +1103,10 @@ app.get('/api/envelopes/:id/audit.pdf', auth, wrap(async (req, res) => {
   const env = ownedEnvelope(req);
   const documents = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
   const recipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(env.id);
   const events = db.prepare('SELECT * FROM events WHERE envelope_id = ? ORDER BY id').all(env.id);
   const attachments = db.prepare('SELECT * FROM attachments WHERE envelope_id = ? ORDER BY created_at').all(env.id);
-  const buf = await buildAuditReportPdf({ envelope: env, documents, recipients, events, attachments, docHash: env.doc_hash, ownerName: req.user.name, ownerEmail: req.user.email, firmName: req.user.company });
+  const buf = await buildAuditReportPdf({ envelope: env, documents, recipients, fields, events, attachments, docHash: env.doc_hash, ownerName: req.user.name, ownerEmail: req.user.email, firmName: req.user.company });
   res.setHeader('Content-Disposition', `attachment; filename="${env.title.replace(/[^\w\- ]+/g, '').trim() || 'bundle'} - Audit Report.pdf"`);
   res.type('application/pdf').send(buf);
 }));
@@ -1794,10 +1795,11 @@ app.get('/api/sign/:token/certificate', wrap(async (req, res) => {
   const owner = db.prepare('SELECT name, email, company FROM users WHERE id = ?').get(env.owner_id);
   const documents = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
   const recipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(env.id);
   const events = db.prepare('SELECT * FROM events WHERE envelope_id = ? ORDER BY id').all(env.id);
   const attachments = db.prepare('SELECT * FROM attachments WHERE envelope_id = ?').all(env.id);
   const buf = await buildAuditReportPdf({
-    envelope: env, documents, recipients, events, attachments,
+    envelope: env, documents, recipients, fields, events, attachments,
     docHash: env.doc_hash, ownerName: owner.name, ownerEmail: owner.email, firmName: owner.company,
   });
   res.setHeader('Content-Disposition', `attachment; filename="${(env.title.replace(/[^\w\- ]+/g, '').trim() || 'document')} - Certificate of Completion.pdf"`);
