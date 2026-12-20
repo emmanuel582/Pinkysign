@@ -70,12 +70,21 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [showSmtp, setShowSmtp] = useState(false);
 
-  // Xero / XPM Integration
+  // Xero / XPM & SharePoint Integration
   const [xero, setXero] = useState<XeroStatus | null>(null);
   const [xeroLoading, setXeroLoading] = useState(false);
   const [xeroTenant, setXeroTenant] = useState('');
   const [xeroPrefNames, setXeroPrefNames] = useState(false);
   const [xeroSyncing, setXeroSyncing] = useState(false);
+  const [spStatus, setSpStatus] = useState<{ connected: boolean; driveName?: string; webUrl?: string; reason?: string } | null>(null);
+
+  // Staff MFA & Backup/Recovery State
+  const [mfaSetup, setMfaSetup] = useState<{ method: 'totp' | 'email'; secret?: string; otpauthUrl?: string; maskedEmail?: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaDisablePw, setMfaDisablePw] = useState('');
+  const [backups, setBackups] = useState<{ filename: string; size_bytes: number; created_at: string }[]>([]);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [certInfo, setCertInfo] = useState<any>(null);
 
   // Branding: Email Templates + Tags
   const [presets, setPresets] = useState<BundleDetailTemplate[]>([]);
@@ -148,19 +157,35 @@ export default function Settings() {
   const loadXero = useCallback(async () => {
     setXeroLoading(true);
     try {
-      const st = await api<XeroStatus>('/integrations/xero');
+      const [st, sp] = await Promise.all([
+        api<XeroStatus>('/integrations/xero'),
+        api<{ connected: boolean; driveName?: string; webUrl?: string; reason?: string }>('/integrations/sharepoint').catch(() => null),
+      ]);
       setXero(st);
+      setSpStatus(sp);
       if (st.practiceOrg?.tenantId) setXeroTenant(st.practiceOrg.tenantId);
       setXeroPrefNames(!!st.syncPreferredNames);
     } catch {}
     finally { setXeroLoading(false); }
   }, []);
 
+  const loadSecurity = useCallback(async () => {
+    try {
+      const [b, c] = await Promise.all([
+        api<{ backups: { filename: string; size_bytes: number; created_at: string }[] }>('/admin/backups').catch(() => ({ backups: [] })),
+        api('/signing-certificate').catch(() => null),
+      ]);
+      setBackups(b.backups || []);
+      setCertInfo(c);
+    } catch {}
+  }, []);
+
   useEffect(() => {
     if (tab === 'branding') loadPresetsAndTags();
     if (tab === 'team') loadTeam();
     if (tab === 'integrations') loadXero();
-  }, [tab, loadPresetsAndTags, loadTeam, loadXero]);
+    if (tab === 'security') loadSecurity();
+  }, [tab, loadPresetsAndTags, loadTeam, loadXero, loadSecurity]);
 
   const saveAll = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -316,12 +341,72 @@ export default function Settings() {
     if (next) playSound('toggle-on');
   };
 
+  const startMfaSetup = async (method: 'totp' | 'email') => {
+    setSaving(true);
+    try {
+      const r = await api<{ method: 'totp' | 'email'; secret?: string; otpauthUrl?: string; maskedEmail?: string }>('/me/mfa/setup', { method: 'POST', body: { method } });
+      setMfaSetup(r);
+      setMfaCode('');
+      toast.success(method === 'totp' ? 'Add the key to your authenticator app' : `Code sent to ${r.maskedEmail}`);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setSaving(false); }
+  };
+
+  const confirmMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaSetup) return;
+    setSaving(true);
+    try {
+      const r = await api<{ user: User }>('/me/mfa/enable', { method: 'POST', body: { method: mfaSetup.method, code: mfaCode.trim() } });
+      setUser(r.user);
+      setMfaSetup(null);
+      setMfaCode('');
+      toast.success('Staff MFA enabled');
+    } catch (e: any) { toast.error(e.message); }
+    finally { setSaving(false); }
+  };
+
+  const disableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const r = await api<{ user: User }>('/me/mfa/disable', { method: 'POST', body: { password: mfaDisablePw } });
+      setUser(r.user);
+      setMfaDisablePw('');
+      toast.success('Staff MFA disabled');
+    } catch (e: any) { toast.error(e.message); }
+    finally { setSaving(false); }
+  };
+
+  const runBackupNow = async () => {
+    setBackupBusy(true);
+    try {
+      const r = await api<{ filename: string; fileCount: number }>('/admin/backups', { method: 'POST' });
+      toast.success(`Backup created (${r.fileCount} files archived)`);
+      loadSecurity();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBackupBusy(false); }
+  };
+
+  const verifyBackupFile = async (file?: File) => {
+    if (!file) return;
+    setBackupBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('dry_run', '1');
+      const r = await api<{ ok: boolean; fileCount: number; counts: Record<string, number> }>('/admin/restore', { method: 'POST', body: fd });
+      toast.success(`Backup verified: ${r.counts?.envelopes || 0} bundles, ${r.fileCount} files intact`);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBackupBusy(false); }
+  };
+
   const tabs: { id: Tab; label: string; icon: any }[] = [
     { id: 'account', label: 'Profile', icon: BulkUser },
     { id: 'practice', label: 'Practice', icon: BulkPractice },
     { id: 'branding', label: 'Branding', icon: BulkPalette },
     { id: 'email', label: 'Email', icon: BulkOutbox },
-    { id: 'integrations', label: 'Xero & XPM', icon: BulkEntities },
+    { id: 'integrations', label: 'Integrations', icon: BulkEntities },
     { id: 'team', label: 'Team', icon: BulkContacts },
     { id: 'signature', label: 'Signatures', icon: BulkSignature },
     { id: 'security', label: 'Security', icon: BulkVerify },
@@ -854,6 +939,33 @@ export default function Settings() {
               </div>
             </div>
           </SettingCard>
+
+          <SettingCard
+            title="SharePoint Auto-Filing"
+            badge={
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                <span className={clsx('size-1.5 rounded-full', spStatus?.connected ? 'bg-emerald-500' : 'bg-amber-400')} />
+                {spStatus?.connected ? `Connected · ${spStatus.driveName || 'Clients'}` : 'Not connected'}
+              </span>
+            }
+          >
+            <div className="space-y-3 text-xs">
+              {spStatus?.connected ? (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-line bg-black/20 light:bg-black/[0.02] px-3.5 py-3">
+                    <div className="text-[11px] text-soft">Target Document Library</div>
+                    <div className="mt-1 font-medium text-fg">{spStatus.driveName || 'Clients'}</div>
+                  </div>
+                  <div className="rounded-lg border border-line bg-black/20 light:bg-black/[0.02] px-3.5 py-3">
+                    <div className="text-[11px] text-soft">Filing Convention</div>
+                    <div className="mt-1 font-mono text-[11px] text-fg">Financial Years / FY / Category / Signed</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-soft">{spStatus?.reason || 'Connect Microsoft Graph credentials with Files.ReadWrite.All to auto-file signed PDFs.'}</div>
+              )}
+            </div>
+          </SettingCard>
         </div>
       )}
 
@@ -966,6 +1078,122 @@ export default function Settings() {
       {/* SECURITY TAB */}
       {tab === 'security' && (
         <div className="space-y-4">
+          <SettingCard
+            title="Staff Multi-Factor Authentication (MFA)"
+            badge={
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                <span className={clsx('size-1.5 rounded-full', user?.mfa_enabled ? 'bg-emerald-500' : 'bg-amber-400')} />
+                {user?.mfa_enabled ? `Enabled (${user.mfa_method === 'totp' ? 'Authenticator App' : 'Email OTP'})` : 'Off'}
+              </span>
+            }
+          >
+            {user?.mfa_enabled ? (
+              <form onSubmit={disableMfa} className="flex flex-wrap items-end gap-3">
+                <div className="flex-1 min-w-[200px]">
+                  <label className="label">Current password to disable MFA</label>
+                  <input type="password" className="input-line" required value={mfaDisablePw} onChange={(e) => setMfaDisablePw(e.target.value)} />
+                </div>
+                <button type="submit" disabled={saving} className="btn-danger btn-sm">Disable MFA</button>
+              </form>
+            ) : mfaSetup ? (
+              <form onSubmit={confirmMfa} className="space-y-4">
+                {mfaSetup.method === 'totp' && mfaSetup.secret && (
+                  <div className="rounded-lg border border-line bg-black/25 light:bg-black/[0.03] p-3.5 space-y-2 text-xs">
+                    <div className="text-soft">Authenticator Setup Key (TOTP)</div>
+                    <div className="font-mono text-sm tracking-widest text-fg select-all">{mfaSetup.secret}</div>
+                  </div>
+                )}
+                {mfaSetup.method === 'email' && (
+                  <div className="text-xs text-muted">Enter the 6-digit code sent to {mfaSetup.maskedEmail}.</div>
+                )}
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="w-48">
+                    <label className="label">6-digit code</label>
+                    <input
+                      className="input-line font-mono tracking-widest"
+                      maxLength={6}
+                      placeholder="000000"
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      required
+                    />
+                  </div>
+                  <button type="submit" disabled={saving || mfaCode.length < 6} className="btn-primary btn-sm">Verify &amp; Enable</button>
+                  <button type="button" onClick={() => setMfaSetup(null)} className="btn-secondary btn-sm">Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button type="button" disabled={saving} onClick={() => startMfaSetup('totp')} className="btn-primary btn-sm">
+                  Enable Authenticator App (TOTP)
+                </button>
+                <button type="button" disabled={saving} onClick={() => startMfaSetup('email')} className="btn-secondary btn-sm">
+                  Enable Email 6-Digit Code
+                </button>
+              </div>
+            )}
+          </SettingCard>
+
+          {certInfo && (
+            <SettingCard
+              title="PDF Digital Signing Certificate"
+              footer={
+                <a href="/api/signing-certificate.cer" className="btn-secondary btn-sm">
+                  Download Public Certificate (.cer)
+                </a>
+              }
+            >
+              <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-lg border border-line bg-black/20 light:bg-black/[0.02] px-3.5 py-2.5">
+                  <div className="text-[11px] text-soft">Subject</div>
+                  <div className="mt-0.5 font-medium text-fg truncate">{certInfo.subjectCN}</div>
+                </div>
+                <div className="rounded-lg border border-line bg-black/20 light:bg-black/[0.02] px-3.5 py-2.5">
+                  <div className="text-[11px] text-soft">Algorithm</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-fg">{certInfo.algorithm}</div>
+                </div>
+                <div className="rounded-lg border border-line bg-black/20 light:bg-black/[0.02] px-3.5 py-2.5">
+                  <div className="text-[11px] text-soft">Serial Number</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-fg truncate">{certInfo.serialNumber}</div>
+                </div>
+                <div className="rounded-lg border border-line bg-black/20 light:bg-black/[0.02] px-3.5 py-2.5">
+                  <div className="text-[11px] text-soft">Certificate Type</div>
+                  <div className="mt-0.5 font-medium text-fg">
+                    {certInfo.selfSigned ? 'Firm X.509 (AATL .p12 upgrade ready)' : 'External CA Certificate'}
+                  </div>
+                </div>
+              </div>
+            </SettingCard>
+          )}
+
+          <SettingCard
+            title="Backups & Disaster Recovery"
+            footer={
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="btn-secondary btn-sm cursor-pointer">
+                  Verify Backup File
+                  <input type="file" accept=".gz" className="hidden" onChange={(e) => verifyBackupFile(e.target.files?.[0])} />
+                </label>
+                <button type="button" onClick={runBackupNow} disabled={backupBusy} className="btn-primary btn-sm">
+                  {backupBusy && <Loader2 size={13} className="animate-spin" />} Create Snapshot
+                </button>
+              </div>
+            }
+          >
+            <div className="divide-y divide-line -mx-1">
+              {backups.slice(0, 6).map((b) => (
+                <div key={b.filename} className="px-2 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-mono text-fg truncate">{b.filename}</div>
+                    <div className="text-[11px] text-soft">{fmtDateTime(b.created_at)} · {Math.max(1, Math.round(b.size_bytes / 1024))} KB</div>
+                  </div>
+                  <a href={`/api/admin/backups/${encodeURIComponent(b.filename)}`} className="btn-secondary btn-sm">Download</a>
+                </div>
+              ))}
+              {backups.length === 0 && <div className="py-3 text-xs text-soft">No snapshots yet. Daily snapshots run automatically.</div>}
+            </div>
+          </SettingCard>
+
           <form onSubmit={changePassword}>
             <SettingCard
               title="Password"

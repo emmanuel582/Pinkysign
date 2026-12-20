@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://pinkysign-api.onrender.com/api/:path*"
+      "destination": "https://pinkysign-api.76.13.110.6.nip.io/api/:path*"
     },
     {
       "source": "/(.*)",

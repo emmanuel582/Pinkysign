@@ -48,6 +48,7 @@ export default function Prepare() {
     due_at: '' as string, reminder_mode: 'day_before' as 'none' | 'day_before' | 'on_due',
     overdue_mode: 'weekly' as 'none' | 'weekly', tags: '' as string, auto_initials: 'bottom_right',
     allow_reassign: true, expires_at: '' as string, reminder_days: 0, template_description: '',
+    sharepoint_folder: '' as string, financial_year: '' as string,
   });
   const isSelf = sp.get('self') === '1';
   const [step, setStep] = useState<Step>(isSelf ? 'fields' : 'recipients');
@@ -71,6 +72,8 @@ export default function Prepare() {
       allow_reassign: e.allow_reassign !== false,
       expires_at: e.expires_at ? e.expires_at.slice(0, 10) : '', reminder_days: e.reminder_days || 0,
       template_description: e.template_description || '',
+      sharepoint_folder: e.sharepoint_folder || '',
+      financial_year: e.financial_year || '',
     });
   }, [id, nav]);
   useEffect(() => { load().catch((e) => { toast.error(e.message); nav('/documents'); }); }, [load, nav]);
@@ -276,8 +279,8 @@ function RecipientsStep({ env, onEnvRefresh, recipients, setRecipients, meta, up
   };
 
   const importEntityContacts = (entityId: string) => {
-    updMeta({ entity_id: entityId });
     const ent = entities.find((e) => e.id === entityId);
+    updMeta({ entity_id: entityId, ...(ent?.sharepoint_folder ? { sharepoint_folder: ent.sharepoint_folder } : {}) });
     if (!ent?.contacts?.length) return;
     const existingEmails = new Set(recipients.map((r: Recipient) => r.email.toLowerCase()));
     const fresh = ent.contacts
@@ -449,6 +452,31 @@ function RecipientsStep({ env, onEnvRefresh, recipients, setRecipients, meta, up
                       ))}
                     </div>
                   </div>
+
+                  {docs.length > 1 && (
+                    <div className="md:col-span-2 pt-2 mt-1 border-t border-line space-y-1.5">
+                      <div className="text-[11px] font-medium text-soft">Per-document access</div>
+                      <div className="grid sm:grid-cols-2 gap-1.5">
+                        {docs.map((d: any) => {
+                          const cur = r.doc_permissions?.[d.id] || (r.role === 'viewer' || r.role === 'cc' ? 'view' : d.action_type || 'sign');
+                          return (
+                            <div key={d.id} className="flex items-center justify-between gap-2 rounded bg-white/[0.03] light:bg-black/[0.03] px-2.5 py-1.5 text-[11.5px]">
+                              <span className="truncate text-muted">{d.title}</span>
+                              <select
+                                value={cur}
+                                onChange={(e) => upd(r.id, { doc_permissions: { ...(r.doc_permissions || {}), [d.id]: e.target.value as any } })}
+                                className="bg-transparent text-fg text-[11px] font-medium outline-none cursor-pointer"
+                              >
+                                <option value="sign">Sign</option>
+                                <option value="view">View only</option>
+                                <option value="no_access">No access</option>
+                              </select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <button className="btn-icon opacity-60 hover:opacity-100 hover:!text-danger" onClick={() => remove(r.id)} title="Remove"><Trash2 size={14} /></button>
               </div>
@@ -593,6 +621,26 @@ function RecipientsStep({ env, onEnvRefresh, recipients, setRecipients, meta, up
                   </div>
                 )
               )}
+            </div>
+            <div className="grid md:grid-cols-2 gap-4 pt-3 border-t border-line">
+              <div>
+                <label className="label">SharePoint auto-file folder</label>
+                <input
+                  className="input-line font-mono text-xs"
+                  placeholder="G9999_PKTEST Test Group/PKTEST_Test Client"
+                  value={meta.sharepoint_folder}
+                  onChange={(e) => updMeta({ sharepoint_folder: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Financial year</label>
+                <input
+                  className="input-line font-mono text-xs"
+                  placeholder="2027"
+                  value={meta.financial_year}
+                  onChange={(e) => updMeta({ financial_year: e.target.value })}
+                />
+              </div>
             </div>
             <label className="flex items-center justify-between pt-3 border-t border-line text-xs cursor-pointer">
               <span className="text-fg font-medium">Allow recipient to delegate signing</span>

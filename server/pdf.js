@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { signPdfDocument, getSigningCertificateInfo } from './signpdf.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,6 +60,22 @@ export async function mergePdfs(filePaths) {
     cursor += indices.length;
   }
   return { buffer: Buffer.from(await merged.save()), totalPages: cursor - 1, offsets };
+}
+
+/** Extract a subset of 1-based page numbers from a PDF for per-document recipient permissions. */
+export async function extractPagesPdf(filePath, allowedPages) {
+  const src = await PDFDocument.load(fs.readFileSync(filePath), { ignoreEncryption: true });
+  const total = src.getPageCount();
+  const indices = [...new Set(allowedPages)]
+    .map((p) => Number(p) - 1)
+    .filter((i) => i >= 0 && i < total)
+    .sort((a, b) => a - b);
+  const out = await PDFDocument.create();
+  if (indices.length > 0) {
+    const copied = await out.copyPages(src, indices);
+    copied.forEach((p) => out.addPage(p));
+  }
+  return Buffer.from(await out.save());
 }
 
 function dataUrlToBytes(dataUrl) {
@@ -279,6 +296,8 @@ export async function appendCertificate(pdf, { envelope, documents = [], recipie
   y -= 18;
 
   // ---------------- SUMMARY TABLE ----------------
+  const certInfo = getSigningCertificateInfo();
+  const lastEventHash = events?.length ? events[events.length - 1]?.event_hash : null;
   const summaryRows = [
     ['Document ID', envelope.id],
     ['Bundle Title', envelope.title],
@@ -286,10 +305,12 @@ export async function appendCertificate(pdf, { envelope, documents = [], recipie
     ['Prepared By', `${ownerName} (${ownerEmail})`],
     ['Contents', `${documents.length || 1} document${(documents.length || 1) > 1 ? 's' : ''}, ${envelope.page_count} page${envelope.page_count > 1 ? 's' : ''}`],
     ['Signing Order', envelope.signing_order === 'sequential' ? 'Sequential' : 'Parallel'],
+    ['Digital Signature', `Embedded PKCS#7 (${certInfo.subjectCN} | SN ${certInfo.serialNumber.slice(0, 12)})`],
     ['Created', fmt(envelope.created_at)],
     ['Sent', fmt(envelope.sent_at)],
     ['Completed', fmt(envelope.completed_at)],
   ];
+  if (lastEventHash) summaryRows.push(['Audit Chain Head', lastEventHash.slice(0, 32) + '...']);
 
   const rowH = 18;
   const labelW = 120;
@@ -459,7 +480,10 @@ export async function buildAuditReportPdf(certificate) {
   await appendCertificate(pdf, certificate);
   pdf.setProducer('Pink Accounting');
   pdf.setModificationDate(new Date());
-  return Buffer.from(await pdf.save());
+  return signPdfDocument(pdf, {
+    reason: `Certificate of Completion - Document ${certificate?.envelope?.id || ''}`,
+    name: certificate?.firmName || 'Pink Accounting & Tax Solutions Pty Ltd',
+  });
 }
 
 export async function buildFinalPdf({ filePath, fields, wholeDocSigners = [], autoInitials = 'none', certificate }) {
@@ -527,5 +551,8 @@ export async function buildFinalPdf({ filePath, fields, wholeDocSigners = [], au
   if (certificate) await appendCertificate(pdf, certificate);
   pdf.setProducer('Pink Accounting');
   pdf.setModificationDate(new Date());
-  return Buffer.from(await pdf.save());
+  return signPdfDocument(pdf, {
+    reason: `Electronically executed via Pink Accounting - Document ${certificate?.envelope?.id || ''}`,
+    name: certificate?.firmName || 'Pink Accounting & Tax Solutions Pty Ltd',
+  });
 }

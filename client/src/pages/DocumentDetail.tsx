@@ -27,11 +27,25 @@ export default function DocumentDetail() {
   const [xeroOrgs, setXeroOrgs] = useState<{ tenantId: string; tenantName: string }[]>([]);
   const [xeroTarget, setXeroTarget] = useState('');
   const [pushingXero, setPushingXero] = useState(false);
+  const [spModal, setSpModal] = useState(false);
+  const [spFolders, setSpFolders] = useState<{ name: string; path: string }[]>([]);
+  const [spTarget, setSpTarget] = useState('');
+  const [filingSp, setFilingSp] = useState(false);
+  const [auditCheck, setAuditCheck] = useState<{ intact: boolean; totalEvents: number; chainedEvents: number } | null>(null);
+  const [amendOpen, setAmendOpen] = useState(false);
+  const [amendReason, setAmendReason] = useState('');
+  const [amendFile, setAmendFile] = useState<File | null>(null);
+  const [amending, setAmending] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const e = await api<Envelope>(`/envelopes/${id}`);
+      const [e, ac] = await Promise.all([
+        api<Envelope>(`/envelopes/${id}`),
+        api<{ intact: boolean; totalEvents: number; chainedEvents: number }>(`/envelopes/${id}/audit-verify`).catch(() => null),
+      ]);
       setEnv(e);
+      setAuditCheck(ac);
+      if (e.sharepoint_folder) setSpTarget(e.sharepoint_folder);
     } catch (e: any) {
       toast.error(e.message);
       nav('/documents');
@@ -145,6 +159,51 @@ export default function DocumentDetail() {
     finally { setPushingXero(false); }
   };
 
+  const openSharePointModal = async () => {
+    setSpModal(true);
+    try {
+      const list = await api<{ name: string; path: string }[]>('/integrations/sharepoint/folders');
+      setSpFolders(list);
+      if (!spTarget && env.sharepoint_folder) setSpTarget(env.sharepoint_folder);
+    } catch (e: any) { toast.error(e.message); }
+  };
+
+  const fileToSharePoint = async () => {
+    setFilingSp(true);
+    try {
+      const r = await api<{ filed: boolean; targetDir?: string; error?: string; reason?: string; envelope?: Envelope }>(`/envelopes/${env.id}/file-sharepoint`, {
+        method: 'POST',
+        body: spTarget ? { sharepoint_folder: spTarget } : {},
+      });
+      if (r.envelope) setEnv(r.envelope);
+      if (r.filed) {
+        toast.success(`Filed to SharePoint: ${r.targetDir}`);
+        setSpModal(false);
+      } else {
+        toast.error(r.error || r.reason || 'Filing failed');
+      }
+    } catch (e: any) { toast.error(e.message); }
+    finally { setFilingSp(false); }
+  };
+
+  const submitAmend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amendFile || !amendReason.trim()) { toast.error('Select a PDF and provide a reason'); return; }
+    setAmending(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', amendFile);
+      fd.append('reason', amendReason.trim());
+      const updated = await api<Envelope>(`/envelopes/${env.id}/amend-document`, { method: 'POST', body: fd });
+      setEnv(updated);
+      setAmendOpen(false);
+      setAmendFile(null);
+      setAmendReason('');
+      toast.success('Document amended and pending recipients notified');
+    } catch (err: any) { toast.error(err.message); }
+    finally { setAmending(false); }
+  };
+
   const remove = async () => {
     if (!confirm('Delete this document permanently?')) return;
     await api(`/envelopes/${env.id}`, { method: 'DELETE' });
@@ -166,9 +225,14 @@ export default function DocumentDetail() {
 
         <div className="flex flex-wrap items-center gap-2">
           {inFlight && (
-            <button className="btn-secondary btn-sm" onClick={() => remind()}>
-              <Bell size={14} /> Remind all
-            </button>
+            <>
+              <button className="btn-secondary btn-sm" onClick={() => remind()}>
+                <Bell size={14} /> Remind all
+              </button>
+              <button className="btn-secondary btn-sm" onClick={() => setAmendOpen(true)}>
+                <Edit3 size={14} /> Amend PDF
+              </button>
+            </>
           )}
           <a href={`/api/envelopes/${env.id}/download`} className="btn-primary btn-sm">
             <Download size={14} /> {env.status === 'completed' ? 'Signed PDF' : 'Download PDF'}
@@ -176,8 +240,13 @@ export default function DocumentDetail() {
           <a href={`/api/envelopes/${env.id}/audit.pdf`} className="btn-secondary btn-sm">
             <FileCheck2 size={14} /> Audit Report
           </a>
+          {env.status === 'completed' && (
+            <button className="btn-secondary btn-sm" onClick={openSharePointModal}>
+              <UploadCloud size={14} /> SharePoint
+            </button>
+          )}
           <button className="btn-secondary btn-sm" onClick={openXeroPush}>
-            <UploadCloud size={14} /> Send to Xero Files
+            <UploadCloud size={14} /> Xero Files
           </button>
           <button className="btn-secondary btn-sm" onClick={saveAsTemplate}><LayoutTemplate size={14} /> Save template</button>
           <button className="btn-secondary btn-sm" onClick={duplicate}><Copy size={14} /> Clone</button>
@@ -377,12 +446,24 @@ export default function DocumentDetail() {
             )}
 
             <section className="card p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck size={16} className="text-brand" />
-                <h2 className="section-title">Tamper-Evident Seal</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-brand" />
+                  <h2 className="section-title">Cryptographic Seal</h2>
+                </div>
+                {auditCheck && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+                    <span className={`h-1.5 w-1.5 rounded-full ${auditCheck.intact ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                    {auditCheck.intact ? 'Chain verified' : 'Chain alert'}
+                  </span>
+                )}
               </div>
               <div className="card-inner p-3 space-y-2">
                 <div>
+                  <div className="text-[10.5px] text-soft">Digital Signature Standard</div>
+                  <div className="text-[11.5px] font-medium text-fg mt-0.5">Embedded PKCS#7 Detached (RSA-2048 / SHA-256)</div>
+                </div>
+                <div className="pt-2 border-t border-line">
                   <div className="text-[10.5px] text-soft">Original SHA-256</div>
                   <div className="font-mono text-[10.5px] break-all text-muted mt-0.5">{env.doc_hash || 'Pending send'}</div>
                 </div>
@@ -393,8 +474,41 @@ export default function DocumentDetail() {
                   </div>
                 )}
               </div>
-              <Link to="/verify" className="btn-secondary btn-sm w-full">Open SHA-256 Verifier</Link>
+              <Link to="/verify" className="btn-secondary btn-sm w-full">Open PDF Verifier</Link>
             </section>
+
+            {/* SharePoint Auto-Filing Status Card */}
+            {env.status === 'completed' && (
+              <section className="card p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="section-title">SharePoint Filing</h2>
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+                    <span className={`h-1.5 w-1.5 rounded-full ${
+                      env.sharepoint_status === 'filed' ? 'bg-emerald-500'
+                        : env.sharepoint_status === 'failed' ? 'bg-red-500'
+                        : 'bg-amber-400'
+                    }`} />
+                    {env.sharepoint_status === 'filed' ? 'Filed' : env.sharepoint_status === 'failed' ? 'Failed' : 'Not filed'}
+                  </span>
+                </div>
+                {env.sharepoint_path && (
+                  <div className="card-inner p-2.5 text-[11.5px] font-mono text-muted break-all">{env.sharepoint_path}</div>
+                )}
+                {env.sharepoint_error && (
+                  <div className="rounded-lg border border-danger/25 bg-danger/10 p-2.5 text-[11.5px] text-danger">{env.sharepoint_error}</div>
+                )}
+                <div className="flex items-center gap-2">
+                  {env.sharepoint_url && (
+                    <a href={env.sharepoint_url} target="_blank" rel="noreferrer" className="btn-secondary btn-sm flex-1 justify-center">
+                      <ExternalLink size={13} /> Open Folder
+                    </a>
+                  )}
+                  <button className="btn-secondary btn-sm flex-1 justify-center" onClick={openSharePointModal}>
+                    <UploadCloud size={13} /> {env.sharepoint_status === 'filed' ? 'Re-file' : 'File to SharePoint'}
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
         </div>
       )}
@@ -554,6 +668,84 @@ export default function DocumentDetail() {
             className="w-full"
           />
         </div>
+      </Modal>
+
+      {/* File to SharePoint Modal */}
+      <Modal
+        open={spModal}
+        onClose={() => !filingSp && setSpModal(false)}
+        title="File to SharePoint"
+        footer={
+          <>
+            <button className="btn-secondary btn-sm" onClick={() => setSpModal(false)} disabled={filingSp}>Cancel</button>
+            <button className="btn-primary btn-sm" onClick={fileToSharePoint} disabled={filingSp || !spTarget.trim()}>
+              {filingSp ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />} File Signed PDF
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {spFolders.length > 0 && (
+            <div>
+              <label className="label">Client group folder</label>
+              <Select
+                value={spFolders.some((f) => f.path === spTarget) ? spTarget : ''}
+                onChange={setSpTarget}
+                options={spFolders.map((f) => ({ value: f.path, label: f.name }))}
+                placeholder="Select SharePoint client folder"
+                className="w-full mt-1"
+              />
+            </div>
+          )}
+          <div>
+            <label className="label">Folder path (relative to Clients drive)</label>
+            <input
+              className="input-line font-mono text-xs"
+              placeholder="G9999_PKTEST Test Group/PKTEST_Test Client"
+              value={spTarget}
+              onChange={(e) => setSpTarget(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Controlled Post-Dispatch Document Amendment Modal */}
+      <Modal
+        open={amendOpen}
+        onClose={() => !amending && setAmendOpen(false)}
+        title="Amend Document"
+        footer={
+          <>
+            <button className="btn-secondary btn-sm" onClick={() => setAmendOpen(false)} disabled={amending}>Cancel</button>
+            <button form="amend-form" type="submit" className="btn-primary btn-sm" disabled={amending}>
+              {amending ? <Loader2 size={13} className="animate-spin" /> : <Edit3 size={13} />} Replace &amp; Notify
+            </button>
+          </>
+        }
+      >
+        <form id="amend-form" onSubmit={submitAmend} className="space-y-4">
+          <div>
+            <label className="label">Replacement PDF</label>
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => setAmendFile(e.target.files?.[0] || null)}
+              className="mt-1 block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-white/[0.08] file:px-3 file:py-1.5 file:text-xs file:text-fg"
+              required
+            />
+          </div>
+          <div>
+            <label className="label">Audit reason</label>
+            <textarea
+              className="textarea"
+              rows={3}
+              placeholder="e.g. Updated FY26 assessment figures"
+              value={amendReason}
+              onChange={(e) => setAmendReason(e.target.value)}
+              required
+            />
+          </div>
+        </form>
       </Modal>
 
       {/* Void Modal */}

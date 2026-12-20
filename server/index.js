@@ -9,9 +9,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { customAlphabet } from 'nanoid';
 import { db, now, tx, DATA_DIR, UPLOAD_DIR, OUTPUT_DIR, ATTACH_DIR } from './db.js';
-import { sendMail, mailConfigured, mailStatus } from './mail.js';
+import { sendMail, mailConfigured, mailStatus, pollGraphBounces } from './mail.js';
 import { getXeroStatus, syncFromXeroAndXpm, pushSignedPdfToXero } from './xero.js';
-import { sha256, pageCount, imageToPdf, mergePdfs, buildFinalPdf, buildAuditReportPdf } from './pdf.js';
+import { sha256, pageCount, imageToPdf, mergePdfs, extractPagesPdf, buildFinalPdf, buildAuditReportPdf } from './pdf.js';
+import { verifyEmbeddedPdfSignature, getSigningCertificateInfo, getPublicCertPem } from './signpdf.js';
+import { createBackupSnapshot, listBackups, restoreBackupSnapshot, BACKUP_DIR } from './backup.js';
+import { getSharePointStatus, listSharePointFolders, fileCompletedEnvelopeToSharePoint } from './sharepoint.js';
+import { generateTotpSecret, verifyTotp, buildOtpAuthUri } from './totp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4000);
@@ -63,12 +67,77 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 const clamp = (n) => Math.max(0, Math.min(1, Number(n) || 0));
 
 // ---------------------------------------------------------------- helpers
+function formatUserAgent(ua = '') {
+  const s = String(ua || '');
+  if (!s) return 'Web Browser';
+  let browser = 'Browser';
+  if (/Edg\//i.test(s)) browser = 'Edge';
+  else if (/OPR\//i.test(s)) browser = 'Opera';
+  else if (/Chrome\//i.test(s) && !/Chromium/i.test(s)) browser = 'Chrome';
+  else if (/Firefox\//i.test(s)) browser = 'Firefox';
+  else if (/Safari\//i.test(s)) browser = 'Safari';
+  else if (/curl|node|fetch/i.test(s)) browser = 'API Client';
+  let os = '';
+  if (/iPhone/i.test(s)) os = 'iPhone';
+  else if (/iPad/i.test(s)) os = 'iPad';
+  else if (/Android/i.test(s)) os = 'Android';
+  else if (/Windows NT/i.test(s)) os = 'Windows';
+  else if (/Mac OS X/i.test(s)) os = 'macOS';
+  else if (/Linux/i.test(s)) os = 'Linux';
+  return os ? `${browser} on ${os}` : browser;
+}
+
+function brisbaneDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Australia/Brisbane',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const g = (t) => parts.find((p) => p.type === t)?.value || '00';
+  return `${g('year')}-${g('month')}-${g('day')}`;
+}
+
+function parseDocPerms(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(raw) || {}; } catch { return {}; }
+}
+
+function recipientDocAccess(r, documents) {
+  const perms = parseDocPerms(r?.doc_permissions);
+  const allowedDocs = [];
+  const allowedPages = [];
+  const pageMap = new Map(); // origPage -> filteredPage (1-based)
+  let restricted = false;
+  let newCursor = 1;
+  for (const d of documents) {
+    const p = perms[d.id] || (r?.role === 'viewer' || r?.role === 'cc' ? 'view' : d.action_type || 'sign');
+    if (p === 'no_access') {
+      restricted = true;
+      continue;
+    }
+    const startPage = newCursor;
+    for (let orig = d.start_page; orig < d.start_page + d.page_count; orig++) {
+      allowedPages.push(orig);
+      pageMap.set(orig, newCursor++);
+    }
+    allowedDocs.push({ ...d, start_page: startPage, orig_start_page: d.start_page, recipient_access: p });
+  }
+  return { restricted, allowedDocs, allowedPages, pageMap, perms };
+}
+
 const userPublic = (u) => u && ({
   id: u.id, name: u.name, email: u.email, company: u.company || 'Pink Accounting & Tax Solutions Pty Ltd',
   job_title: u.job_title, firm_role: u.firm_role || 'admin', is_champion: u.is_champion !== 0,
+  mfa_enabled: !!u.mfa_enabled, mfa_method: u.mfa_method || 'email',
   signature: u.signature, initials: u.initials,
   settings: JSON.parse(u.settings || '{}'), created_at: u.created_at,
 });
+
+function requireAdmin(req, _res, next) {
+  const role = String(req.user?.firm_role || '').toLowerCase();
+  if (role === 'admin' || role === 'partner' || req.user?.is_champion === 1) return next();
+  return next(new HttpError(403, 'Partner or admin permission is required for this action'));
+}
 
 function auth(req, _res, next) {
   const t = req.cookies.ink_token || (req.headers.authorization?.startsWith('Bearer ey') ? req.headers.authorization.slice(7) : null);
@@ -93,9 +162,10 @@ function apiKeyAuth(req, _res, next) {
   next();
 }
 
-function setSession(res, user) {
+function setSession(res, user, req) {
   const t = jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: '30d' });
-  res.cookie('ink_token', t, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 864e5 });
+  const isHttps = req && ((req.headers['x-forwarded-proto'] || '').includes('https') || req.secure);
+  res.cookie('ink_token', t, { httpOnly: true, sameSite: 'lax', secure: !!isHttps, maxAge: 30 * 864e5 });
 }
 
 function ownedEnvelope(req, id = req.params.id) {
@@ -140,7 +210,7 @@ function fullEnvelope(id, { withTokens = false } = {}) {
   const documents = db.prepare('SELECT id, title, original_name, page_count, start_page, action_type, order_index, doc_hash, rejected_reason FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(id);
   const recipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index, rowid').all(id).map((r) => {
     const { token, access_code, otp_code, otp_expires_at, ...rest } = r;
-    const base = { ...rest, has_access_code: !!access_code, auth_method: r.auth_method || (access_code ? 'access_code' : 'none') };
+    const base = { ...rest, doc_permissions: parseDocPerms(r.doc_permissions), has_access_code: !!access_code, auth_method: r.auth_method || (access_code ? 'access_code' : 'none') };
     return withTokens ? { ...base, token, access_code } : base;
   });
   const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ? ORDER BY page, y, x').all(id).map((f) => ({ ...f, required: !!f.required }));
@@ -160,10 +230,45 @@ function fireWebhook(ownerId, payload) {
   fetch(s.webhook_url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-inksign-signature': sig }, body }).catch(() => {});
 }
 
+function computeEventHash(prevHash, { envelopeId, type, actor, detail, ip, createdAt }) {
+  return crypto
+    .createHash('sha256')
+    .update(`${prevHash || 'GENESIS'}|${envelopeId}|${type}|${actor || ''}|${detail || ''}|${ip || ''}|${createdAt}`)
+    .digest('hex');
+}
+
 function logEvent(envelopeId, type, actor, detail, ip) {
-  db.prepare('INSERT INTO events (envelope_id, type, actor, detail, ip, created_at) VALUES (?,?,?,?,?,?)').run(envelopeId, type, actor || null, detail || null, ip || null, now());
+  const ts = now();
+  const prev = db.prepare('SELECT event_hash FROM events WHERE envelope_id = ? ORDER BY id DESC LIMIT 1').get(envelopeId);
+  const prevHash = prev?.event_hash || 'GENESIS';
+  const eventHash = computeEventHash(prevHash, { envelopeId, type, actor, detail, ip, createdAt: ts });
+  db.prepare('INSERT INTO events (envelope_id, type, actor, detail, ip, created_at, prev_hash, event_hash) VALUES (?,?,?,?,?,?,?,?)')
+    .run(envelopeId, type, actor || null, detail || null, ip || null, ts, prevHash, eventHash);
   const e = db.prepare('SELECT owner_id, title, status FROM envelopes WHERE id = ?').get(envelopeId);
-  if (e) fireWebhook(e.owner_id, { event: `envelope.${type}`, envelope_id: envelopeId, title: e.title, status: e.status, actor, detail, timestamp: now() });
+  if (e) fireWebhook(e.owner_id, { event: `envelope.${type}`, envelope_id: envelopeId, title: e.title, status: e.status, actor, detail, event_hash: eventHash, timestamp: ts });
+}
+
+function verifyAuditChain(envelopeId) {
+  const rows = db.prepare('SELECT * FROM events WHERE envelope_id = ? ORDER BY id ASC').all(envelopeId);
+  let expectedPrev = 'GENESIS';
+  let chainedCount = 0;
+  for (const row of rows) {
+    if (!row.event_hash) continue; // Legacy pre-chain events
+    chainedCount++;
+    const recomputed = computeEventHash(row.prev_hash || expectedPrev, {
+      envelopeId: row.envelope_id,
+      type: row.type,
+      actor: row.actor,
+      detail: row.detail,
+      ip: row.ip,
+      createdAt: row.created_at,
+    });
+    if (row.event_hash !== recomputed || (chainedCount > 1 && row.prev_hash !== expectedPrev)) {
+      return { intact: false, totalEvents: rows.length, chainedEvents: chainedCount, brokenEventId: row.id };
+    }
+    expectedPrev = row.event_hash;
+  }
+  return { intact: true, totalEvents: rows.length, chainedEvents: chainedCount, headHash: expectedPrev === 'GENESIS' ? null : expectedPrev };
 }
 
 function notifyOwner(env, subject, heading, body, req) {
@@ -182,7 +287,7 @@ function formatGreeting(tpl, name = '') {
   return `${tpl.replace(/\{First Name\}/gi, first).replace(/\{Full Name\}/gi, full)}\n\n`;
 }
 
-function inviteRecipient(env, r, req, { reminder = false } = {}) {
+function inviteRecipient(env, r, req, { reminder = false, idempotencyKey } = {}) {
   const owner = db.prepare('SELECT name, email, company, settings FROM users WHERE id = ?').get(env.owner_id);
   const s = JSON.parse(owner.settings || '{}');
   const greeting = formatGreeting(s.email_greeting, r.name);
@@ -191,7 +296,7 @@ function inviteRecipient(env, r, req, { reminder = false } = {}) {
   const details = [
     { label: 'Document', value: env.title },
     ...(docCount > 1 ? [{ label: 'Files Included', value: `${docCount} documents` }] : []),
-    ...(env.due_at ? [{ label: 'Due Date', value: new Date(env.due_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) }] : []),
+    ...(env.due_at ? [{ label: 'Due Date', value: new Date(env.due_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Brisbane' }) }] : []),
     ...(r.auth_method === 'otp_email' ? [{ label: 'Verification', value: '6-digit email verification code required' }] : []),
     ...(r.auth_method === 'access_code' ? [{ label: 'Verification', value: 'PIN code required' }] : []),
   ];
@@ -199,6 +304,8 @@ function inviteRecipient(env, r, req, { reminder = false } = {}) {
   return sendMail({
     ownerId: env.owner_id,
     envelopeId: env.id,
+    recipientId: r.id,
+    idempotencyKey,
     to: r.email,
     subject: `${reminder ? 'Reminder: ' : ''}${env.title} — Action Required`,
     heading: reminder ? `Reminder: ${env.title}` : `Please ${verb} ${env.title}`,
@@ -224,9 +331,12 @@ function activateNext(env, req) {
   const ts = now();
   const owner = db.prepare('SELECT email FROM users WHERE id = ?').get(env.owner_id);
   for (const r of batch) {
-    db.prepare("UPDATE recipients SET status = 'sent', sent_at = ? WHERE id = ?").run(ts, r.id);
+    const upd = db.prepare("UPDATE recipients SET status = 'sent', sent_at = ? WHERE id = ? AND status = 'pending'").run(ts, r.id);
+    if (!upd.changes) continue; // Idempotency: prevent duplicate dispatch on concurrent retry
     r.status = 'sent';
-    if (r.email.toLowerCase() !== owner.email.toLowerCase() || env._emailSelf) inviteRecipient(env, r, req);
+    if (r.email.toLowerCase() !== owner.email.toLowerCase() || env._emailSelf) {
+      inviteRecipient(env, r, req, { idempotencyKey: `invite:${env.id}:${r.id}:${r.token}` });
+    }
     logEvent(env.id, 'sent', 'system', `Sent to ${r.name} <${r.email}> (${r.role})`);
   }
   return batch;
@@ -263,11 +373,14 @@ function formatSignedName(title, fmt = 'suffix_parens') {
 }
 
 async function completeEnvelope(envId, req) {
+  const ts = now();
+  // Atomic idempotency guard: prevent duplicate completion events/emails on concurrent retries
+  const claim = db.prepare("UPDATE envelopes SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND status != 'completed'").run(ts, ts, envId);
+  if (!claim.changes) return { alreadyCompleted: true };
+
   const env = db.prepare('SELECT * FROM envelopes WHERE id = ?').get(envId);
   const owner = db.prepare('SELECT * FROM users WHERE id = ?').get(env.owner_id);
   const s = JSON.parse(owner?.settings || '{}');
-  const ts = now();
-  db.prepare("UPDATE envelopes SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(ts, ts, envId);
   logEvent(envId, 'completed', 'system', 'All recipients have completed the bundle');
   await regenerateFinal(envId);
   const fresh = db.prepare('SELECT * FROM envelopes WHERE id = ?').get(envId);
@@ -280,7 +393,9 @@ async function completeEnvelope(envId, req) {
     if (!r.token) continue;
     if (r.role === 'cc' && r.status === 'pending') db.prepare("UPDATE recipients SET status = 'sent', sent_at = ? WHERE id = ?").run(ts, r.id);
     sendMail({
-      ownerId: env.owner_id, envelopeId: envId, to: r.email,
+      ownerId: env.owner_id, envelopeId: envId, recipientId: r.id,
+      idempotencyKey: `completed:${envId}:${r.id}`,
+      to: r.email,
       subject: `Completed: ${env.title}`, heading: 'All signatures completed',
       body: `All recipients have completed "${env.title}".${mailAttachments ? ' Your signed PDF with its Certificate of Completion is attached to this email.' : ' Download your signed PDF with its Certificate of Completion below.'}`,
       details: [
@@ -293,7 +408,9 @@ async function completeEnvelope(envId, req) {
   const ownerDest = s.central_finalisation_email?.trim() || owner.email;
   if (s.notify_owner !== false) {
     sendMail({
-      ownerId: owner.id, envelopeId: env.id, to: ownerDest,
+      ownerId: owner.id, envelopeId: env.id,
+      idempotencyKey: `completed_owner:${envId}`,
+      to: ownerDest,
       subject: `Completed: ${env.title}`, heading: 'Document completed',
       body: `All recipients have signed "${env.title}".`,
       details: [
@@ -303,6 +420,12 @@ async function completeEnvelope(envId, req) {
       link: `${baseUrl(req)}/documents/${env.id}`, cta: 'View Document', attachments: mailAttachments,
     });
   }
+  // Auto-file completed signed PDF & Certificate into SharePoint if linked
+  if (s.sharepoint_auto_file !== false) {
+    fileCompletedEnvelopeToSharePoint({ ownerId: env.owner_id, envelopeId: envId, logEventFn: logEvent })
+      .catch((e) => console.error('[sharepoint:auto-file] error:', e.message));
+  }
+  return { alreadyCompleted: false };
 }
 
 function cloneEnvelope(src, ownerId, { asTemplate = false, title, keepValues = false } = {}) {
@@ -310,9 +433,17 @@ function cloneEnvelope(src, ownerId, { asTemplate = false, title, keepValues = f
   const file = path.join(UPLOAD_DIR, `${id}.pdf`);
   fs.copyFileSync(src.file_path, file);
   const ts = now();
-  db.prepare(`INSERT INTO envelopes (id, owner_id, entity_id, title, message, category, status, file_path, original_name, page_count, signing_order, is_template, template_description, allow_reassign, reminder_days, created_at, updated_at)
-    VALUES (?,?,?,?,?,?, 'draft', ?,?,?,?,?,?,?,?,?,?)`)
-    .run(id, ownerId, src.entity_id || null, title || src.title, src.message || '', src.category || 'General', file, src.original_name, src.page_count, src.signing_order, asTemplate ? 1 : 0, src.template_description || '', src.allow_reassign ?? 1, src.reminder_days || 0, ts, ts);
+  db.prepare(`INSERT INTO envelopes (id, owner_id, entity_id, title, message, category, status, file_path, original_name, page_count, signing_order, signing_mode, rejection_mode, reminder_mode, overdue_mode, tags, sig_modes, auto_initials, sharepoint_folder, financial_year, is_template, template_description, allow_reassign, reminder_days, created_at, updated_at)
+    VALUES (?,?,?,?,?,?, 'draft', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(
+      id, ownerId, src.entity_id || null, title || src.title, src.message || '', src.category || 'General',
+      file, src.original_name, src.page_count, src.signing_order,
+      src.signing_mode || 'placeholders', src.rejection_mode || 'entire_bundle',
+      src.reminder_mode || 'day_before', src.overdue_mode || 'weekly',
+      src.tags || '', src.sig_modes || 'type,draw,upload', src.auto_initials || 'none',
+      src.sharepoint_folder || '', src.financial_year || '',
+      asTemplate ? 1 : 0, src.template_description || '', src.allow_reassign ?? 1, src.reminder_days || 0, ts, ts
+    );
   for (const d of db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(src.id)) {
     const did = nid();
     const df = path.join(UPLOAD_DIR, `${id}_${did}.pdf`);
@@ -323,8 +454,8 @@ function cloneEnvelope(src, ownerId, { asTemplate = false, title, keepValues = f
   const map = {};
   for (const r of db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(src.id)) {
     const rid = nid(); map[r.id] = rid;
-    db.prepare('INSERT INTO recipients (id, envelope_id, name, email, phone, role, role_name, order_index, color, auth_method, access_code) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(rid, id, r.name, r.email, r.phone || '', r.role, r.role_name || '', r.order_index, r.color, r.auth_method || 'none', r.access_code);
+    db.prepare('INSERT INTO recipients (id, envelope_id, name, email, phone, role, role_name, order_index, color, auth_method, access_code, doc_permissions) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(rid, id, r.name, r.email, r.phone || '', r.role, r.role_name || '', r.order_index, r.color, r.auth_method || 'none', r.access_code, r.doc_permissions || '{}');
   }
   for (const f of db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(src.id)) {
     db.prepare('INSERT INTO fields (id, envelope_id, recipient_id, type, page, x, y, w, h, required, label, options, value) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -377,16 +508,111 @@ app.post('/api/auth/register', wrap(async (req, res) => {
   db.prepare('INSERT INTO users (id, name, email, password_hash, company, settings, created_at) VALUES (?,?,?,?,?,?,?)')
     .run(id, name.trim(), email.trim().toLowerCase(), await bcrypt.hash(password, 10), company?.trim() || 'Pink Accounting', JSON.stringify({ notify_owner: true, default_reminder_days: 3, default_expiry_days: 30, theme: 'dark' }), now());
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  setSession(res, u);
+  setSession(res, u, req);
   res.json({ user: userPublic(u) });
 }));
 
 app.post('/api/auth/login', wrap(async (req, res) => {
-  const { email, password } = req.body || {};
-  const u = db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email || '');
-  if (!u || !(await bcrypt.compare(password || '', u.password_hash))) throw new HttpError(401, 'Invalid email or password');
-  setSession(res, u);
+  const { email, password, mfa_code } = req.body || {};
+  if (!email?.trim() || !password) throw new HttpError(400, 'Enter your email and password');
+  const u = db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email.trim());
+  if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Invalid email or password');
+
+  if (u.mfa_enabled === 1) {
+    const method = u.mfa_method || 'email';
+    if (mfa_code) {
+      let ok = false;
+      if (method === 'totp') ok = verifyTotp(u.mfa_secret, mfa_code);
+      else ok = Boolean(u.mfa_code && u.mfa_code_expires_at && new Date(u.mfa_code_expires_at) > new Date() && String(mfa_code).trim() === u.mfa_code);
+      if (!ok) throw new HttpError(401, 'Invalid or expired 6-digit security code');
+      if (method === 'email') db.prepare('UPDATE users SET mfa_code = NULL, mfa_code_expires_at = NULL WHERE id = ?').run(u.id);
+    } else {
+      const mfaToken = jwt.sign({ sub: u.id, purpose: 'staff_mfa' }, JWT_SECRET, { expiresIn: '10m' });
+      if (method === 'email') {
+        const code = String(crypto.randomInt(100000, 999999));
+        const exp = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+        db.prepare('UPDATE users SET mfa_code = ?, mfa_code_expires_at = ? WHERE id = ?').run(code, exp, u.id);
+        await sendMail({
+          ownerId: u.id, to: u.email,
+          subject: `Pink Accounting sign-in code: ${code}`,
+          heading: `Your sign-in verification code`,
+          body: `Use this 6-digit security code to finish signing in to your Pink Accounting staff portal.\n\nCode: ${code}\nThis code expires in 10 minutes.`,
+        });
+      }
+      return res.json({
+        mfaRequired: true,
+        mfaMethod: method,
+        mfaToken,
+        maskedEmail: u.email.replace(/(.{2}).*(@.*)/, '$1***$2'),
+      });
+    }
+  }
+
+  setSession(res, u, req);
   res.json({ user: userPublic(u) });
+}));
+
+app.post('/api/auth/mfa/verify', wrap(async (req, res) => {
+  const { mfaToken, code } = req.body || {};
+  if (!mfaToken || !code) throw new HttpError(400, 'Verification code is required');
+  let payload;
+  try {
+    payload = jwt.verify(String(mfaToken), JWT_SECRET);
+  } catch {
+    throw new HttpError(401, 'Sign-in challenge expired. Please enter your password again.');
+  }
+  if (payload.purpose !== 'staff_mfa') throw new HttpError(401, 'Invalid MFA challenge');
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+  if (!u) throw new HttpError(401, 'Account not found');
+  const method = u.mfa_method || 'email';
+  let ok = false;
+  if (method === 'totp') ok = verifyTotp(u.mfa_secret, code);
+  else ok = Boolean(u.mfa_code && u.mfa_code_expires_at && new Date(u.mfa_code_expires_at) > new Date() && String(code).trim() === u.mfa_code);
+  if (!ok) throw new HttpError(401, 'Invalid or expired 6-digit verification code');
+  if (method === 'email') db.prepare('UPDATE users SET mfa_code = NULL, mfa_code_expires_at = NULL WHERE id = ?').run(u.id);
+  setSession(res, u, req);
+  res.json({ user: userPublic(u) });
+}));
+
+app.post('/api/me/mfa/setup', auth, wrap(async (req, res) => {
+  const method = req.body?.method === 'totp' ? 'totp' : 'email';
+  if (method === 'totp') {
+    const secret = generateTotpSecret();
+    db.prepare('UPDATE users SET mfa_secret = ? WHERE id = ?').run(secret, req.user.id);
+    const otpauthUrl = buildOtpAuthUri({ secret, email: req.user.email, issuer: 'Pink Accounting' });
+    return res.json({ method: 'totp', secret, otpauthUrl });
+  }
+  const code = String(crypto.randomInt(100000, 999999));
+  const exp = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  db.prepare('UPDATE users SET mfa_code = ?, mfa_code_expires_at = ? WHERE id = ?').run(code, exp, req.user.id);
+  await sendMail({
+    ownerId: req.user.id, to: req.user.email,
+    subject: `Confirm MFA setup: ${code}`,
+    heading: 'Confirm two-factor authentication',
+    body: `Enter this 6-digit code in Settings → Security to enable staff MFA on your account.\n\nCode: ${code}`,
+  });
+  res.json({ method: 'email', maskedEmail: req.user.email.replace(/(.{2}).*(@.*)/, '$1***$2') });
+}));
+
+app.post('/api/me/mfa/enable', auth, (req, res) => {
+  const method = req.body?.method === 'totp' ? 'totp' : 'email';
+  const code = String(req.body?.code || '').trim();
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  let ok = false;
+  if (method === 'totp') ok = verifyTotp(u.mfa_secret, code);
+  else ok = Boolean(u.mfa_code && u.mfa_code_expires_at && new Date(u.mfa_code_expires_at) > new Date() && code === u.mfa_code);
+  if (!ok) throw new HttpError(400, 'Invalid or expired 6-digit verification code');
+  db.prepare('UPDATE users SET mfa_enabled = 1, mfa_method = ?, mfa_code = NULL, mfa_code_expires_at = NULL WHERE id = ?').run(method, u.id);
+  res.json({ user: userPublic(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)) });
+});
+
+app.post('/api/me/mfa/disable', auth, wrap(async (req, res) => {
+  const { password } = req.body || {};
+  if (!password || !(await bcrypt.compare(password, req.user.password_hash))) {
+    throw new HttpError(400, 'Enter your current password to disable MFA');
+  }
+  db.prepare("UPDATE users SET mfa_enabled = 0, mfa_secret = NULL, mfa_code = NULL, mfa_code_expires_at = NULL WHERE id = ?").run(req.user.id);
+  res.json({ user: userPublic(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
 }));
 
 app.post('/api/auth/logout', (_req, res) => { res.clearCookie('ink_token'); res.json({ ok: true }); });
@@ -424,6 +650,60 @@ function inboxFor(user) {
     WHERE lower(r.email) = lower(?) AND r.status IN ('sent','viewed') AND e.status IN ('sent','in_progress') ORDER BY r.sent_at DESC`).all(user.email);
 }
 app.get('/api/inbox', auth, (req, res) => res.json(inboxFor(req.user)));
+
+// Staff Action-Needed Queue: surfaces bounces/failed emails, overdue bundles, missing approvals, and failed SharePoint filings
+app.get('/api/attention', auth, (req, res) => {
+  const uid = req.user.id;
+  const nowIso = now();
+  const soonIso = new Date(Date.now() + 4 * 864e5).toISOString();
+
+  const failedEmails = db.prepare(`
+    SELECT o.id, o.envelope_id, o.recipient_id, o.to_email, o.subject, o.status, o.error, o.bounce_reason, o.created_at, e.title AS envelope_title
+    FROM outbox o LEFT JOIN envelopes e ON e.id = o.envelope_id
+    WHERE o.owner_id = ? AND o.status IN ('bounced','failed')
+    ORDER BY o.id DESC LIMIT 20
+  `).all(uid);
+
+  const overdueBundles = db.prepare(`
+    SELECT e.id, e.title, e.due_at, e.status, e.category, ce.name AS entity_name
+    FROM envelopes e LEFT JOIN client_entities ce ON ce.id = e.entity_id
+    WHERE e.owner_id = ? AND e.is_template = 0 AND e.archived_at IS NULL
+      AND e.status IN ('sent','in_progress') AND e.due_at IS NOT NULL AND e.due_at < ?
+    ORDER BY e.due_at ASC LIMIT 20
+  `).all(uid, nowIso);
+
+  const pendingApprovals = db.prepare(`
+    SELECT e.id, e.title, r.name AS approver_name, r.email AS approver_email, r.sent_at
+    FROM recipients r JOIN envelopes e ON e.id = r.envelope_id
+    WHERE e.owner_id = ? AND e.is_template = 0 AND e.archived_at IS NULL
+      AND e.status IN ('sent','in_progress') AND r.role = 'approver' AND r.status IN ('sent','viewed')
+    ORDER BY r.sent_at ASC LIMIT 20
+  `).all(uid);
+
+  const failedFilings = db.prepare(`
+    SELECT e.id, e.title, e.sharepoint_folder, e.sharepoint_error, e.completed_at
+    FROM envelopes e
+    WHERE e.owner_id = ? AND e.status = 'completed' AND e.sharepoint_status = 'failed'
+    ORDER BY e.completed_at DESC LIMIT 20
+  `).all(uid);
+
+  const expiringSoon = db.prepare(`
+    SELECT e.id, e.title, e.expires_at
+    FROM envelopes e
+    WHERE e.owner_id = ? AND e.is_template = 0 AND e.archived_at IS NULL
+      AND e.status IN ('sent','in_progress') AND e.expires_at IS NOT NULL AND e.expires_at < ?
+    ORDER BY e.expires_at ASC LIMIT 10
+  `).all(uid, soonIso);
+
+  res.json({
+    total: failedEmails.length + overdueBundles.length + pendingApprovals.length + failedFilings.length,
+    failedEmails,
+    overdueBundles,
+    pendingApprovals,
+    failedFilings,
+    expiringSoon,
+  });
+});
 
 app.get('/api/stats', auth, (req, res) => {
   const uid = req.user.id;
@@ -504,19 +784,19 @@ app.get('/api/entities', auth, (req, res) => {
   res.json(rows);
 });
 app.post('/api/entities', auth, (req, res) => {
-  const { name, entity_type = 'Company', abn_acn = '', tax_ref = '', notes = '' } = req.body || {};
+  const { name, entity_type = 'Company', abn_acn = '', tax_ref = '', notes = '', sharepoint_folder = '' } = req.body || {};
   if (!name?.trim()) throw new HttpError(400, 'Entity name is required');
   const id = nid();
-  db.prepare('INSERT INTO client_entities (id, owner_id, name, entity_type, abn_acn, tax_ref, notes, created_at) VALUES (?,?,?,?,?,?,?,?)')
-    .run(id, req.user.id, name.trim(), entity_type, abn_acn.trim(), tax_ref.trim(), notes, now());
+  db.prepare('INSERT INTO client_entities (id, owner_id, name, entity_type, abn_acn, tax_ref, notes, sharepoint_folder, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(id, req.user.id, name.trim(), entity_type, abn_acn.trim(), tax_ref.trim(), notes, String(sharepoint_folder || '').trim(), now());
   res.json(db.prepare('SELECT * FROM client_entities WHERE id = ?').get(id));
 });
 app.put('/api/entities/:id', auth, (req, res) => {
   const ce = db.prepare('SELECT * FROM client_entities WHERE id = ? AND owner_id = ?').get(req.params.id, req.user.id);
   if (!ce) throw new HttpError(404, 'Entity not found');
   const b = req.body || {};
-  db.prepare('UPDATE client_entities SET name = ?, entity_type = ?, abn_acn = ?, tax_ref = ?, notes = ? WHERE id = ?')
-    .run(b.name ?? ce.name, b.entity_type ?? ce.entity_type, b.abn_acn ?? ce.abn_acn, b.tax_ref ?? ce.tax_ref, b.notes ?? ce.notes, ce.id);
+  db.prepare('UPDATE client_entities SET name = ?, entity_type = ?, abn_acn = ?, tax_ref = ?, notes = ?, sharepoint_folder = ? WHERE id = ?')
+    .run(b.name ?? ce.name, b.entity_type ?? ce.entity_type, b.abn_acn ?? ce.abn_acn, b.tax_ref ?? ce.tax_ref, b.notes ?? ce.notes, b.sharepoint_folder !== undefined ? String(b.sharepoint_folder || '').trim() : (ce.sharepoint_folder || ''), ce.id);
   res.json(db.prepare('SELECT * FROM client_entities WHERE id = ?').get(ce.id));
 });
 app.delete('/api/entities/:id', auth, (req, res) => {
@@ -656,7 +936,7 @@ app.put('/api/envelopes/:id', auth, wrap(async (req, res) => {
   const b = req.body || {};
   const editable = env.status === 'draft';
   tx(() => {
-    db.prepare('UPDATE envelopes SET title = ?, message = ?, category = ?, entity_id = ?, signing_order = ?, signing_mode = ?, rejection_mode = ?, due_at = ?, reminder_mode = ?, overdue_mode = ?, tags = ?, sig_modes = ?, auto_initials = ?, allow_reassign = ?, expires_at = ?, reminder_days = ?, template_description = ?, updated_at = ? WHERE id = ?').run(
+    db.prepare('UPDATE envelopes SET title = ?, message = ?, category = ?, entity_id = ?, signing_order = ?, signing_mode = ?, rejection_mode = ?, due_at = ?, reminder_mode = ?, overdue_mode = ?, tags = ?, sig_modes = ?, auto_initials = ?, allow_reassign = ?, expires_at = ?, reminder_days = ?, template_description = ?, sharepoint_folder = ?, financial_year = ?, updated_at = ? WHERE id = ?').run(
       (b.title ?? env.title).slice(0, 200), b.message ?? env.message, b.category ?? env.category ?? 'General',
       b.entity_id !== undefined ? (b.entity_id || null) : env.entity_id,
       editable ? (b.signing_order ?? env.signing_order) : env.signing_order,
@@ -669,7 +949,10 @@ app.put('/api/envelopes/:id', auth, wrap(async (req, res) => {
       b.sig_modes ?? env.sig_modes ?? 'type,draw,upload',
       b.auto_initials ?? env.auto_initials ?? 'none',
       b.allow_reassign !== undefined ? (b.allow_reassign ? 1 : 0) : (env.allow_reassign ?? 1),
-      b.expires_at !== undefined ? b.expires_at : env.expires_at, b.reminder_days ?? env.reminder_days, b.template_description ?? env.template_description, now(), env.id);
+      b.expires_at !== undefined ? b.expires_at : env.expires_at, b.reminder_days ?? env.reminder_days, b.template_description ?? env.template_description,
+      b.sharepoint_folder !== undefined ? String(b.sharepoint_folder || '').trim() : (env.sharepoint_folder || ''),
+      b.financial_year !== undefined ? String(b.financial_year || '').trim() : (env.financial_year || ''),
+      now(), env.id);
     if (!editable) return;
     if (Array.isArray(b.recipients)) {
       db.prepare('DELETE FROM fields WHERE envelope_id = ?').run(env.id);
@@ -680,11 +963,17 @@ app.put('/api/envelopes/:id', auth, wrap(async (req, res) => {
         const rid = free('recipients', r.id) ? r.id : nid();
         ids.set(r.id, rid);
         const authMethod = ['none', 'access_code', 'otp_email'].includes(r.auth_method) ? r.auth_method : (r.access_code ? 'access_code' : 'none');
-        db.prepare('INSERT INTO recipients (id, envelope_id, name, email, phone, role, role_name, order_index, color, auth_method, access_code) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+        const cleanPerms = {};
+        if (r.doc_permissions && typeof r.doc_permissions === 'object') {
+          for (const [dk, dv] of Object.entries(r.doc_permissions)) {
+            if (['sign', 'view', 'no_access'].includes(dv)) cleanPerms[dk] = dv;
+          }
+        }
+        db.prepare('INSERT INTO recipients (id, envelope_id, name, email, phone, role, role_name, order_index, color, auth_method, access_code, doc_permissions) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(
           rid, env.id, (r.name || '').slice(0, 120), (r.email || '').trim().slice(0, 200), (r.phone || '').slice(0, 40),
           ['signer', 'approver', 'viewer', 'cc'].includes(r.role) ? r.role : 'signer',
           (r.role_name || '').slice(0, 80), Number(r.order_index) || i + 1, r.color || COLORS[i % COLORS.length],
-          authMethod, authMethod === 'access_code' ? (r.access_code || null) : null);
+          authMethod, authMethod === 'access_code' ? (r.access_code || null) : null, JSON.stringify(cleanPerms));
       });
       for (const f of b.fields || []) {
         if (!FIELD_TYPES.includes(f.type)) continue;
@@ -753,6 +1042,62 @@ app.get('/api/envelopes/:id/documents/:docId/file', auth, (req, res) => {
   res.setHeader('Content-Disposition', `inline; filename="${d.original_name}"`);
   res.type('application/pdf').sendFile(d.file_path, SENDOPTS);
 });
+
+app.get('/api/envelopes/:id/audit-verify', auth, (req, res) => {
+  const env = ownedEnvelope(req);
+  res.json(verifyAuditChain(env.id));
+});
+
+// Controlled post-dispatch document amendment with mandatory audit reason
+app.post('/api/envelopes/:id/amend-document', auth, upload.single('file'), wrap(async (req, res) => {
+  const env = ownedEnvelope(req);
+  if (!['sent', 'in_progress'].includes(env.status)) throw new HttpError(400, 'Only in-flight bundles can be amended');
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) throw new HttpError(400, 'An amendment reason is required for the audit record');
+  if (!req.file) throw new HttpError(400, 'Upload the replacement PDF');
+  const docId = req.body?.doc_id;
+  const docs = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const target = docId ? docs.find((d) => d.id === docId) : docs[0];
+  if (!target) throw new HttpError(404, 'Target document not found');
+
+  const { buf, pages } = await normalizePdfBuffer(req.file);
+  const oldHash = env.doc_hash;
+  fs.writeFileSync(target.file_path, buf);
+  db.prepare('UPDATE envelope_documents SET original_name = ?, page_count = ?, doc_hash = ?, rejected_reason = NULL WHERE id = ?')
+    .run(req.file.originalname, pages, sha256(buf), target.id);
+  await rebuildBundle(env.id);
+  const newBuf = fs.readFileSync(env.file_path);
+  const newHash = sha256(newBuf);
+  const ts = now();
+  db.prepare('UPDATE envelopes SET doc_hash = ?, updated_at = ? WHERE id = ?').run(newHash, ts, env.id);
+
+  // Reset any already-signed recipients so they re-review the amended document cleanly
+  const signedBefore = db.prepare("SELECT * FROM recipients WHERE envelope_id = ? AND status = 'signed'").all(env.id);
+  if (signedBefore.length) {
+    db.prepare("UPDATE recipients SET status = 'sent', signed_at = NULL, viewed_at = NULL, signature_data = NULL, sent_at = ? WHERE envelope_id = ? AND status = 'signed'").run(ts, env.id);
+    db.prepare('UPDATE fields SET value = NULL WHERE envelope_id = ?').run(env.id);
+  }
+  logEvent(env.id, 'document_amended', req.user.name, `Document "${target.title}" amended (${reason}). Prior hash ${String(oldHash || '').slice(0, 10)} -> ${newHash.slice(0, 10)}`, ipOf(req));
+
+  const fresh = db.prepare('SELECT * FROM envelopes WHERE id = ?').get(env.id);
+  for (const r of db.prepare("SELECT * FROM recipients WHERE envelope_id = ? AND status IN ('sent','viewed')").all(env.id)) {
+    inviteRecipient(fresh, r, req, { reminder: false, idempotencyKey: `amend:${env.id}:${r.id}:${newHash.slice(0, 10)}` });
+  }
+  res.json(fullEnvelope(env.id, { withTokens: true }));
+}));
+
+// Trigger or retry SharePoint auto-filing for a completed envelope
+app.post('/api/envelopes/:id/file-sharepoint', auth, wrap(async (req, res) => {
+  const env = ownedEnvelope(req);
+  const forceFolder = req.body?.sharepoint_folder ? String(req.body.sharepoint_folder).trim() : undefined;
+  const result = await fileCompletedEnvelopeToSharePoint({
+    ownerId: req.user.id,
+    envelopeId: env.id,
+    forceFolder,
+    logEventFn: logEvent,
+  });
+  res.json({ ...result, envelope: fullEnvelope(env.id, { withTokens: true }) });
+}));
 
 app.get('/api/envelopes/:id/audit.pdf', auth, wrap(async (req, res) => {
   const env = ownedEnvelope(req);
@@ -902,21 +1247,72 @@ app.post('/api/forms/:slug/start', wrap(async (req, res) => {
   res.json({ id, signUrl: `/sign/${first.token}` });
 }));
 
+// Fixed Bulk Send: validates EVERY row BEFORE creating any draft so invalid rows NEVER leave orphaned drafts
 app.post('/api/templates/:id/bulk', auth, wrap(async (req, res) => {
   const tpl = ownedEnvelope(req);
   if (!tpl.is_template) throw new HttpError(400, 'Not a template');
   const rows = req.body?.rows || [];
   if (!rows.length) throw new HttpError(400, 'No rows to send');
   if (rows.length > 500) throw new HttpError(400, 'Bulk send is limited to 500 rows');
+
+  const tplRecipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(tpl.id);
+  const tplFields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(tpl.id);
+  if (!tplRecipients.some((r) => ACTION_ROLES.includes(r.role))) {
+    throw new HttpError(400, 'Template has no signer, approver, or viewer roles configured');
+  }
+
   const results = [];
   for (const [i, row] of rows.entries()) {
+    const incoming = Array.isArray(row?.recipients) ? row.recipients : [];
+    const byId = new Map(incoming.map((p) => [p.id, p]));
+    const errors = [];
+
+    if (!incoming.length) {
+      errors.push('Row has no recipients');
+    } else {
+      for (const tr of tplRecipients) {
+        const supplied = byId.get(tr.id) || incoming[tplRecipients.indexOf(tr)];
+        const finalName = String(supplied?.name || tr.name || '').trim();
+        const finalEmail = String(supplied?.email || tr.email || '').trim();
+        if (!finalName || !/^\S+@\S+\.\S+$/.test(finalEmail)) {
+          errors.push(`Recipient "${tr.role_name || tr.role}" requires a valid name and email`);
+        }
+        if (tpl.signing_mode !== 'whole' && tr.role === 'signer' && !tplFields.some((f) => f.recipient_id === tr.id)) {
+          errors.push(`Template role "${tr.role_name || tr.role}" has no fields placed`);
+        }
+      }
+    }
+
+    if (errors.length) {
+      results.push({ row: i + 1, ok: false, error: errors.join('; ') });
+      continue;
+    }
+
+    // Validated cleanly — instantiate & dispatch (cleaning up if send unexpectedly fails)
+    let createdId = null;
     try {
-      const { id } = instantiate(tpl, req.user.id, req, row.recipients, { title: row.title || `${tpl.title} — ${row.recipients?.[0]?.name || i + 1}` });
+      const normalizedPeople = tplRecipients.map((tr, idx) => {
+        const supplied = byId.get(tr.id) || incoming[idx] || {};
+        return { id: tr.id, name: String(supplied.name || tr.name || '').trim(), email: String(supplied.email || tr.email || '').trim() };
+      });
+      const { id } = instantiate(tpl, req.user.id, req, normalizedPeople, {
+        title: row.title || `${tpl.title} — ${normalizedPeople[0]?.name || i + 1}`,
+      });
+      createdId = id;
       await sendEnvelope(db.prepare('SELECT * FROM envelopes WHERE id = ?').get(id), req, { actorName: req.user.name });
-      results.push({ row: i + 1, ok: true, id });
-    } catch (e) { results.push({ row: i + 1, ok: false, error: e.message }); }
+      results.push({ row: i + 1, ok: true, id, title: row.title || `${tpl.title} — ${normalizedPeople[0]?.name || i + 1}` });
+    } catch (e) {
+      if (createdId) {
+        const envRow = db.prepare('SELECT file_path FROM envelopes WHERE id = ?').get(createdId);
+        if (envRow?.file_path && fs.existsSync(envRow.file_path)) {
+          try { fs.unlinkSync(envRow.file_path); } catch {}
+        }
+        db.prepare('DELETE FROM envelopes WHERE id = ?').run(createdId);
+      }
+      results.push({ row: i + 1, ok: false, error: e.message });
+    }
   }
-  res.json({ results, sent: results.filter((r) => r.ok).length });
+  res.json({ results, sent: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length });
 }));
 
 // ---------------------------------------------------------------- contacts
@@ -995,11 +1391,11 @@ app.delete('/api/tags/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-// Team / Internal Staff Management (FuseSign /users)
+// Team / Internal Staff Management (Partner/Admin role enforced server-side)
 app.get('/api/team', auth, (req, res) => {
-  res.json(db.prepare('SELECT id, name, email, company, job_title, firm_role, is_champion, created_at FROM users ORDER BY created_at').all().map((u) => ({ ...u, is_champion: u.is_champion !== 0 })));
+  res.json(db.prepare('SELECT id, name, email, company, job_title, firm_role, is_champion, mfa_enabled, mfa_method, created_at FROM users ORDER BY created_at').all().map((u) => ({ ...u, is_champion: u.is_champion !== 0, mfa_enabled: !!u.mfa_enabled })));
 });
-app.post('/api/team', auth, wrap(async (req, res) => {
+app.post('/api/team', auth, requireAdmin, wrap(async (req, res) => {
   const { name, email, job_title = 'Accountant', firm_role = 'accountant', is_champion = false, password } = req.body || {};
   if (!name?.trim() || !/^\S+@\S+\.\S+$/.test(email || '')) throw new HttpError(400, 'Name and valid email are required');
   if (db.prepare('SELECT 1 FROM users WHERE lower(email) = lower(?)').get(email)) throw new HttpError(409, 'A staff account with this email already exists');
@@ -1030,7 +1426,7 @@ app.post('/api/team', auth, wrap(async (req, res) => {
     emailError: mailResult?.error || null,
   });
 }));
-app.put('/api/team/:id', auth, (req, res) => {
+app.put('/api/team/:id', auth, requireAdmin, (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
   if (!u) throw new HttpError(404, 'Staff member not found');
   const b = req.body || {};
@@ -1038,11 +1434,21 @@ app.put('/api/team/:id', auth, (req, res) => {
     .run(b.job_title ?? u.job_title, b.firm_role ?? u.firm_role, b.is_champion !== undefined ? (b.is_champion ? 1 : 0) : u.is_champion, u.id);
   res.json({ ok: true });
 });
-app.delete('/api/team/:id', auth, (req, res) => {
+app.delete('/api/team/:id', auth, requireAdmin, (req, res) => {
   if (req.params.id === req.user.id) throw new HttpError(400, 'Cannot remove your own active account here');
   db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
   res.json({ ok: true });
 });
+
+// SharePoint Integration (Pink Practice System -> Clients drive)
+app.get('/api/integrations/sharepoint', auth, wrap(async (req, res) => {
+  res.json(await getSharePointStatus(req.user.id));
+}));
+
+app.get('/api/integrations/sharepoint/folders', auth, wrap(async (req, res) => {
+  const folders = await listSharePointFolders(req.user.id, String(req.query.path || ''));
+  res.json(folders);
+}));
 
 // Xero & XPM Integration (Clients, Contacts, Preferred Names & Xero Files push-back)
 app.get('/api/integrations/xero', auth, wrap(async (req, res) => {
@@ -1139,15 +1545,95 @@ app.post('/api/keys', auth, (req, res) => {
 app.delete('/api/keys/:id', auth, (req, res) => { db.prepare('DELETE FROM api_keys WHERE id = ? AND owner_id = ?').run(req.params.id, req.user.id); res.json({ ok: true }); });
 app.get('/api/outbox', auth, (req, res) => res.json(db.prepare('SELECT * FROM outbox WHERE owner_id = ? ORDER BY id DESC LIMIT 100').all(req.user.id)));
 
+app.post('/api/outbox/check-bounces', auth, wrap(async (req, res) => {
+  res.json(await pollGraphBounces(req.user.id, logEvent));
+}));
+
+app.post('/api/outbox/:id/resend', auth, wrap(async (req, res) => {
+  const row = db.prepare('SELECT * FROM outbox WHERE id = ? AND owner_id = ?').get(Number(req.params.id), req.user.id);
+  if (!row) throw new HttpError(404, 'Outbox entry not found');
+  const newEmail = String(req.body?.email || row.to_email).trim();
+  if (!/^\S+@\S+\.\S+$/.test(newEmail)) throw new HttpError(400, 'Enter a valid email address');
+  if (row.envelope_id && row.recipient_id) {
+    const env = db.prepare('SELECT * FROM envelopes WHERE id = ? AND owner_id = ?').get(row.envelope_id, req.user.id);
+    const rec = db.prepare('SELECT * FROM recipients WHERE id = ? AND envelope_id = ?').get(row.recipient_id, row.envelope_id);
+    if (env && rec) {
+      const tok = newEmail.toLowerCase() !== rec.email.toLowerCase() ? tokenId() : rec.token;
+      db.prepare('UPDATE recipients SET email = ?, token = ? WHERE id = ?').run(newEmail, tok, rec.id);
+      const r = await inviteRecipient(env, { ...rec, email: newEmail, token: tok }, req, { reminder: false });
+      db.prepare("UPDATE outbox SET retry_count = retry_count + 1, status = CASE WHEN status IN ('bounced','failed') THEN 'superseded' ELSE status END, updated_at = ? WHERE id = ?").run(now(), row.id);
+      logEvent(env.id, 'email_resent', req.user.name, `Resent signing email to ${newEmail}`, ipOf(req));
+      return res.json({ ok: true, result: r });
+    }
+  }
+  const r = await sendMail({ ownerId: req.user.id, envelopeId: row.envelope_id, to: newEmail, subject: row.subject, heading: row.subject, body: row.body, link: row.link });
+  db.prepare("UPDATE outbox SET retry_count = retry_count + 1, status = 'superseded', updated_at = ? WHERE id = ?").run(now(), row.id);
+  res.json({ ok: true, result: r });
+}));
+
+// Digital Signing Certificate Info & Public .cer Download
+app.get('/api/signing-certificate', (_req, res) => res.json(getSigningCertificateInfo()));
+app.get('/api/signing-certificate.cer', (_req, res) => {
+  res.setHeader('Content-Disposition', 'attachment; filename="pink-accounting-signing-cert.cer"');
+  res.type('application/x-x509-ca-cert').send(getPublicCertPem());
+});
+
+// Admin Backup & Restore (Partner/Admin only)
+app.get('/api/admin/backups', auth, requireAdmin, (_req, res) => res.json({ backups: listBackups() }));
+app.post('/api/admin/backups', auth, requireAdmin, (req, res) => {
+  const snap = createBackupSnapshot({ saveToDisk: true, label: 'manual' });
+  if (req.query.download === '1') {
+    res.setHeader('Content-Disposition', `attachment; filename="${snap.filename}"`);
+    return res.type('application/gzip').send(snap.buffer);
+  }
+  res.json({ filename: snap.filename, size_bytes: snap.sizeBytes, manifestSha256: snap.manifestSha256, counts: snap.counts, fileCount: snap.fileCount, created_at: snap.created_at });
+});
+app.get('/api/admin/backups/:filename', auth, requireAdmin, (req, res) => {
+  const name = path.basename(req.params.filename);
+  if (!name.endsWith('.pinkbackup.gz')) throw new HttpError(400, 'Invalid backup filename');
+  const fp = path.join(BACKUP_DIR, name);
+  if (!fs.existsSync(fp)) throw new HttpError(404, 'Backup not found');
+  res.download(fp, name, SENDOPTS);
+});
+app.post('/api/admin/restore', auth, requireAdmin, upload.single('file'), (req, res) => {
+  if (!req.file) throw new HttpError(400, 'Upload a .pinkbackup.gz archive');
+  const dryRun = req.body?.dry_run === '1' || req.query.dry_run === '1';
+  const result = restoreBackupSnapshot(req.file.buffer, { dryRun });
+  res.json(result);
+});
+app.post('/api/admin/sweep', auth, requireAdmin, wrap(async (req, res) => {
+  const summary = await sweep({ checkBounces: req.body?.check_bounces !== false });
+  res.json({ ok: true, ...summary });
+}));
+
 app.post('/api/verify', upload.single('file'), (req, res) => {
   if (!req.file) throw new HttpError(400, 'Upload a PDF to verify');
   const h = sha256(req.file.buffer);
+  const embedded = verifyEmbeddedPdfSignature(req.file.buffer);
   const e = db.prepare('SELECT * FROM envelopes WHERE completed_hash = ? OR doc_hash = ?').get(h, h);
-  if (!e) return res.json({ match: false, hash: h });
+  if (!e) {
+    return res.json({
+      match: false,
+      hash: h,
+      embeddedSignature: embedded,
+      independentlyVerified: embedded.present && embedded.valid,
+    });
+  }
   const owner = db.prepare('SELECT name, company FROM users WHERE id = ?').get(e.owner_id);
+  const auditChain = verifyAuditChain(e.id);
   res.json({
-    match: e.completed_hash === h ? 'signed' : 'original', hash: h, id: e.id, title: e.title, status: e.status,
-    sent_at: e.sent_at, completed_at: e.completed_at, sender: owner?.name, company: owner?.company,
+    match: e.completed_hash === h ? 'signed' : 'original',
+    hash: h,
+    id: e.id,
+    title: e.title,
+    status: e.status,
+    sent_at: e.sent_at,
+    completed_at: e.completed_at,
+    sender: owner?.name,
+    company: owner?.company,
+    embeddedSignature: embedded,
+    independentlyVerified: embedded.present && embedded.valid,
+    auditChain,
     signers: db.prepare("SELECT name, role, status, signed_at FROM recipients WHERE envelope_id = ? AND role != 'cc' ORDER BY order_index").all(e.id),
   });
 });
@@ -1218,17 +1704,25 @@ app.get('/api/sign/:token', (req, res) => {
   const { r, env } = ctx;
   const owner = db.prepare('SELECT name, email, company, settings FROM users WHERE id = ?').get(env.owner_id);
   const ownerSettings = JSON.parse(owner?.settings || '{}');
-  const documents = db.prepare('SELECT id, title, original_name, page_count, start_page, action_type, order_index, rejected_reason FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const allDocuments = db.prepare('SELECT id, title, original_name, page_count, start_page, action_type, order_index, rejected_reason FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const access = recipientDocAccess(r, allDocuments);
+  const documents = access.allowedDocs;
   const recipients = db.prepare('SELECT id, name, email, role, status, color, order_index, signed_at FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(env.id);
   const signedIds = new Set(recipients.filter((x) => x.status === 'signed').map((x) => x.id));
-  const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(env.id).map((f) => ({
-    ...f, required: !!f.required, mine: f.recipient_id === r.id,
-    value: f.recipient_id === r.id || signedIds.has(f.recipient_id) ? f.value : null,
-  }));
+  const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(env.id)
+    .filter((f) => !access.restricted || access.pageMap.has(f.page))
+    .map((f) => ({
+      ...f,
+      page: access.restricted ? access.pageMap.get(f.page) : f.page,
+      required: !!f.required,
+      mine: f.recipient_id === r.id,
+      value: f.recipient_id === r.id || signedIds.has(f.recipient_id) ? f.value : null,
+    }));
   const attachments = db.prepare('SELECT id, field_id, label, original_name, size_bytes, created_at FROM attachments WHERE envelope_id = ? AND recipient_id = ?').all(env.id, r.id);
   const expired = env.expires_at && new Date(env.expires_at) < new Date();
+  const visiblePageCount = access.restricted ? access.allowedPages.length : env.page_count;
   res.json({
-    envelope: { id: env.id, title: env.title, category: env.category, message: env.message, status: env.status, page_count: env.page_count, signing_order: env.signing_order, signing_mode: env.signing_mode || 'placeholders', rejection_mode: env.rejection_mode || 'entire_bundle', sig_modes: env.sig_modes || 'type,draw,upload', due_at: env.due_at, allow_reassign: env.allow_reassign !== 0, expires_at: env.expires_at, void_reason: env.void_reason, completed_at: env.completed_at },
+    envelope: { id: env.id, title: env.title, category: env.category, message: env.message, status: env.status, page_count: visiblePageCount, signing_order: env.signing_order, signing_mode: env.signing_mode || 'placeholders', rejection_mode: env.rejection_mode || 'entire_bundle', sig_modes: env.sig_modes || 'type,draw,upload', due_at: env.due_at, allow_reassign: env.allow_reassign !== 0, expires_at: env.expires_at, void_reason: env.void_reason, completed_at: env.completed_at, restricted_view: access.restricted },
     recipient: { id: r.id, name: r.name, email: r.email, role: r.role, status: r.status, color: r.color, signed_at: r.signed_at },
     canAct: ['sent', 'viewed'].includes(r.status) && ['sent', 'in_progress'].includes(env.status) && !expired,
     branding: { logo: ownerSettings.brand_logo || '', bannerColor: ownerSettings.brand_banner_color || '', buttonColor: ownerSettings.brand_button_color || '', helpText: ownerSettings.help_text || '', helpEmail: ownerSettings.help_email || 'admin@pinktax.com.au' },
@@ -1236,22 +1730,64 @@ app.get('/api/sign/:token', (req, res) => {
   });
 });
 
-app.get('/api/sign/:token/file', (req, res) => {
-  const { env } = recipientByToken(req);
+app.get('/api/sign/:token/file', wrap(async (req, res) => {
+  const { r, env } = recipientByToken(req);
+  const allDocs = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const access = recipientDocAccess(r, allDocs);
+  if (access.restricted) {
+    if (!access.allowedPages.length) throw new HttpError(403, 'You do not have access to any documents in this bundle');
+    const filteredBuf = await extractPagesPdf(env.file_path, access.allowedPages);
+    return res.type('application/pdf').send(filteredBuf);
+  }
   res.type('application/pdf').sendFile(env.file_path, SENDOPTS);
-});
+}));
 
-app.get('/api/sign/:token/original', (req, res) => {
-  const { env } = recipientByToken(req);
-  res.download(env.file_path, `${env.title.replace(/[^\w\- ]+/g, '').trim() || 'document'}.pdf`, SENDOPTS);
-});
+app.get('/api/sign/:token/original', wrap(async (req, res) => {
+  const { r, env } = recipientByToken(req);
+  const allDocs = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const access = recipientDocAccess(r, allDocs);
+  const fname = `${env.title.replace(/[^\w\- ]+/g, '').trim() || 'document'}.pdf`;
+  if (access.restricted) {
+    if (!access.allowedPages.length) throw new HttpError(403, 'You do not have access to any documents in this bundle');
+    const filteredBuf = await extractPagesPdf(env.file_path, access.allowedPages);
+    res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+    return res.type('application/pdf').send(filteredBuf);
+  }
+  res.download(env.file_path, fname, SENDOPTS);
+}));
 
-app.get('/api/sign/:token/download', (req, res) => {
+app.get('/api/sign/:token/download', wrap(async (req, res) => {
   const { r, env } = recipientByToken(req);
   if (env.status !== 'completed' || !env.completed_path) throw new HttpError(400, 'The bundle is not complete yet');
+  const allDocs = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const access = recipientDocAccess(r, allDocs);
   logEvent(env.id, 'downloaded', r.name, `Signed bundle downloaded by ${r.email}`, ipOf(req));
-  res.download(env.completed_path, `${env.title.replace(/[^\w\- ]+/g, '').trim() || 'document'} (signed).pdf`, SENDOPTS);
-});
+  const fname = `${env.title.replace(/[^\w\- ]+/g, '').trim() || 'document'} (signed).pdf`;
+  if (access.restricted) {
+    // Build a recipient-scoped signed PDF containing ONLY their permitted documents + certificate
+    const tmpFiltered = path.join(OUTPUT_DIR, `.tmp_${env.id}_${r.id}.pdf`);
+    try {
+      const filteredSrc = await extractPagesPdf(env.file_path, access.allowedPages);
+      fs.writeFileSync(tmpFiltered, filteredSrc);
+      const fields = db.prepare('SELECT * FROM fields WHERE envelope_id = ?').all(env.id)
+        .filter((f) => access.pageMap.has(f.page))
+        .map((f) => ({ ...f, page: access.pageMap.get(f.page) }));
+      const owner = db.prepare('SELECT name, email, company FROM users WHERE id = ?').get(env.owner_id);
+      const recipients = db.prepare('SELECT * FROM recipients WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+      const events = db.prepare('SELECT * FROM events WHERE envelope_id = ? ORDER BY id').all(env.id);
+      const buf = await buildFinalPdf({
+        filePath: tmpFiltered,
+        fields,
+        certificate: { envelope: { ...env, page_count: access.allowedPages.length }, documents: access.allowedDocs, recipients, events, docHash: env.doc_hash, ownerName: owner.name, ownerEmail: owner.email, firmName: owner.company },
+      });
+      res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+      return res.type('application/pdf').send(buf);
+    } finally {
+      if (fs.existsSync(tmpFiltered)) fs.unlinkSync(tmpFiltered);
+    }
+  }
+  res.download(env.completed_path, fname, SENDOPTS);
+}));
 
 app.get('/api/sign/:token/certificate', wrap(async (req, res) => {
   const { env } = recipientByToken(req);
@@ -1272,7 +1808,7 @@ app.post('/api/sign/:token/view', (req, res) => {
   const { r, env } = recipientByToken(req);
   if (r.status === 'sent') {
     db.prepare("UPDATE recipients SET status = 'viewed', viewed_at = ? WHERE id = ?").run(now(), r.id);
-    logEvent(env.id, 'viewed', r.name, `Viewed by ${r.name} <${r.email}> — ${req.headers['user-agent'] || ''}`.slice(0, 300), ipOf(req));
+    logEvent(env.id, 'viewed', r.name, `Viewed by ${r.name} <${r.email}> via ${formatUserAgent(req.headers['user-agent'])}`, ipOf(req));
   }
   res.json({ ok: true });
 });
@@ -1314,7 +1850,10 @@ app.post('/api/sign/:token/complete', wrap(async (req, res) => {
   if (env.expires_at && new Date(env.expires_at) < new Date()) throw new HttpError(400, 'This signing request has expired');
   if (!req.body?.consent) throw new HttpError(400, 'You must agree to use electronic records and signatures');
   const values = req.body?.values || {};
-  const mine = db.prepare('SELECT * FROM fields WHERE envelope_id = ? AND recipient_id = ?').all(env.id, r.id);
+  const allDocs = db.prepare('SELECT * FROM envelope_documents WHERE envelope_id = ? ORDER BY order_index').all(env.id);
+  const access = recipientDocAccess(r, allDocs);
+  const mine = db.prepare('SELECT * FROM fields WHERE envelope_id = ? AND recipient_id = ?').all(env.id, r.id)
+    .filter((f) => !access.restricted || access.pageMap.has(f.page));
   if (env.signing_mode === 'whole' && r.role === 'signer' && !req.body?.signature && !mine.some((f) => f.type === 'signature' && values[f.id])) {
     throw new HttpError(400, 'Please adopt your signature to sign this document bundle');
   }
@@ -1339,7 +1878,7 @@ app.post('/api/sign/:token/complete', wrap(async (req, res) => {
       db.prepare('UPDATE fields SET value = ? WHERE id = ?').run(values[f.id] == null ? null : String(values[f.id]).slice(0, 400000), f.id);
     }
     db.prepare("UPDATE recipients SET status = 'signed', signed_at = ?, ip = ?, user_agent = ?, signature_data = ? WHERE id = ?")
-      .run(ts, ip, (req.headers['user-agent'] || '').slice(0, 300), sig ? values[sig] : (req.body.signature || null), r.id);
+      .run(ts, ip, formatUserAgent(req.headers['user-agent']), sig ? values[sig] : (req.body.signature || null), r.id);
     if (env.status === 'sent') db.prepare("UPDATE envelopes SET status = 'in_progress', updated_at = ? WHERE id = ?").run(ts, env.id);
     else db.prepare('UPDATE envelopes SET updated_at = ? WHERE id = ?').run(ts, env.id);
   });
@@ -1418,42 +1957,90 @@ if (fs.existsSync(dist)) {
   app.get('/{*splat}', (_req, res) => res.sendFile(path.join(dist, 'index.html'), SENDOPTS));
 }
 
-function sweep() {
+let lastAutoBackupDate = '';
+
+async function sweep({ checkBounces = true } = {}) {
   const ts = now();
+  const todayBris = brisbaneDateKey(new Date());
+  let expiredCount = 0;
+  let remindersSent = 0;
+
+  // 1. Automatic Expiry (only affects active sent/in_progress bundles)
   for (const e of db.prepare("SELECT * FROM envelopes WHERE status IN ('sent','in_progress') AND expires_at IS NOT NULL AND expires_at < ?").all(ts)) {
-    db.prepare("UPDATE envelopes SET status = 'expired', updated_at = ? WHERE id = ?").run(ts, e.id);
-    logEvent(e.id, 'expired', 'system', 'Signing request expired');
+    const upd = db.prepare("UPDATE envelopes SET status = 'expired', updated_at = ? WHERE id = ? AND status IN ('sent','in_progress')").run(ts, e.id);
+    if (!upd.changes) continue;
+    expiredCount++;
+    logEvent(e.id, 'expired', 'system', 'Signing request expired automatically');
     notifyOwner(e, `Expired: "${e.title}"`, 'A bundle expired', `"${e.title}" expired before all recipients completed it.`);
   }
-  // Smart FuseSign reminder & overdue scheduler (day_before, on_due, every_3d, weekly overdue)
-  for (const e of db.prepare("SELECT * FROM envelopes WHERE status IN ('sent','in_progress') AND archived_at IS NULL").all()) {
+
+  // 2. Hardened Brisbane-Time Scheduled Reminders with idempotent reminder_log deduplication
+  // Completed, declined, voided, expired, and archived bundles are strictly excluded.
+  for (const e of db.prepare("SELECT * FROM envelopes WHERE status IN ('sent','in_progress') AND archived_at IS NULL AND is_template = 0").all()) {
     const lastTs = new Date(e.last_reminder_at || e.sent_at || e.created_at).getTime();
     const hoursSinceLast = (Date.now() - lastTs) / 36e5;
     let shouldRemind = false;
     let reason = 'Automatic reminder';
+    let reasonKey = 'periodic';
+
     if (e.due_at) {
-      const dueMs = new Date(e.due_at).getTime();
-      const diffHours = (dueMs - Date.now()) / 36e5;
+      const dueDate = new Date(e.due_at);
+      const dueBris = brisbaneDateKey(dueDate);
+      const diffHours = (dueDate.getTime() - Date.now()) / 36e5;
+      const dayBeforeBris = brisbaneDateKey(new Date(dueDate.getTime() - 864e5));
+
       if (diffHours < 0 && e.overdue_mode === 'weekly' && hoursSinceLast >= 24 * 7) {
-        shouldRemind = true; reason = 'Weekly overdue reminder';
-      } else if (diffHours >= 0 && diffHours <= 24 && e.reminder_mode === 'day_before' && hoursSinceLast >= 20) {
-        shouldRemind = true; reason = 'Day-before-due reminder';
-      } else if (diffHours >= -12 && diffHours <= 4 && e.reminder_mode === 'on_due' && hoursSinceLast >= 20) {
-        shouldRemind = true; reason = 'Due-date reminder';
+        shouldRemind = true; reason = 'Weekly overdue reminder'; reasonKey = 'overdue_weekly';
+      } else if ((todayBris === dayBeforeBris || (diffHours > 0 && diffHours <= 24)) && e.reminder_mode === 'day_before' && hoursSinceLast >= 18) {
+        shouldRemind = true; reason = 'Day-before-due reminder'; reasonKey = 'day_before';
+      } else if ((todayBris === dueBris || (diffHours >= -12 && diffHours <= 4)) && e.reminder_mode === 'on_due' && hoursSinceLast >= 18) {
+        shouldRemind = true; reason = 'Due-date reminder'; reasonKey = 'on_due';
       }
     }
     if (!shouldRemind && e.reminder_days > 0 && hoursSinceLast >= e.reminder_days * 24) {
-      shouldRemind = true; reason = `Scheduled ${e.reminder_days}-day reminder`;
+      shouldRemind = true; reason = `Scheduled ${e.reminder_days}-day reminder`; reasonKey = `every_${e.reminder_days}d`;
     }
     if (!shouldRemind) continue;
+
     const list = db.prepare("SELECT * FROM recipients WHERE envelope_id = ? AND status IN ('sent','viewed')").all(e.id);
-    for (const r of list) inviteRecipient(e, r, null, { reminder: true });
-    db.prepare('UPDATE envelopes SET last_reminder_at = ? WHERE id = ?').run(ts, e.id);
-    if (list.length) logEvent(e.id, 'reminder_sent', 'system', `${reason} sent to ${list.map((r) => r.email).join(', ')}`);
+    const sentTo = [];
+    for (const r of list) {
+      const remKey = `${e.id}:${r.id}:${reasonKey}:${todayBris}`;
+      const already = db.prepare('SELECT 1 FROM reminder_log WHERE reminder_key = ?').get(remKey);
+      if (already) continue;
+      db.prepare('INSERT INTO reminder_log (envelope_id, recipient_id, reminder_key, reason, sent_at) VALUES (?,?,?,?,?)')
+        .run(e.id, r.id, remKey, reason, ts);
+      await inviteRecipient(e, r, null, { reminder: true, idempotencyKey: `rem:${remKey}` });
+      sentTo.push(r.email);
+      remindersSent++;
+    }
+    if (sentTo.length) {
+      db.prepare('UPDATE envelopes SET last_reminder_at = ? WHERE id = ?').run(ts, e.id);
+      logEvent(e.id, 'reminder_sent', 'system', `${reason} sent to ${sentTo.join(', ')}`);
+    }
   }
+
+  // 3. Exchange Bounce/NDR Detection via Microsoft Graph
+  let bounceResult = { checked: false, bouncesFound: 0 };
+  if (checkBounces) {
+    const primary = db.prepare('SELECT id FROM users ORDER BY created_at ASC LIMIT 1').get();
+    if (primary) bounceResult = await pollGraphBounces(primary.id, logEvent);
+  }
+
+  // 4. Daily Automated Backup Snapshot (Brisbane date boundary)
+  if (lastAutoBackupDate !== todayBris && db.prepare('SELECT count(*) n FROM users').get().n > 0) {
+    try {
+      createBackupSnapshot({ saveToDisk: true, label: `daily-${todayBris}` });
+      lastAutoBackupDate = todayBris;
+    } catch (err) {
+      console.error('[backup:daily] failed:', err.message);
+    }
+  }
+
+  return { brisbaneDate: todayBris, expiredCount, remindersSent, bounces: bounceResult };
 }
-setInterval(sweep, 10 * 60 * 1000);
-setTimeout(sweep, 5000);
+setInterval(() => { sweep().catch((e) => console.error('[sweep]', e.message)); }, 10 * 60 * 1000);
+setTimeout(() => { sweep().catch((e) => console.error('[sweep]', e.message)); }, 5000);
 
 // Auto-bootstrap Emmanuel's production admin account + Xero sync on fresh cloud deploy
 async function bootstrapIfEmpty() {
@@ -1498,6 +2085,6 @@ async function bootstrapIfEmpty() {
     .catch((e) => console.warn('[bootstrap] Initial Xero sync skipped:', e.message));
 }
 
-bootstrapIfEmpty().catch((e) => console.error('[bootstrap] error:', e));
+await bootstrapIfEmpty().catch((e) => console.error('[bootstrap] error:', e));
 
 app.listen(PORT, '0.0.0.0', () => console.log(`Pink Accounting E-Sign API running on http://0.0.0.0:${PORT}`));

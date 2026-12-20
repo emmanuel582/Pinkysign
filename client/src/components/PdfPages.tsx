@@ -50,7 +50,10 @@ export function PdfPages({ url, headers, maxWidth = 860, overlay, onPageRef, onL
 
   useEffect(() => {
     const el = wrap.current; if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(Math.min(maxWidth, Math.max(280, el.clientWidth - 32))));
+    const ro = new ResizeObserver(() => {
+      const pad = el.clientWidth < 480 ? 12 : 32;
+      setWidth(Math.min(maxWidth, Math.max(240, el.clientWidth - pad)));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [maxWidth]);

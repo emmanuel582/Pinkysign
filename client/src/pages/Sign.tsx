@@ -29,9 +29,98 @@ interface SignPayload {
   attachments: AttachmentRow[];
 }
 
+const COPY = {
+  en: {
+    verifyReq: 'Verification Required',
+    accessCodeReq: 'Access Code Required',
+    sendCode: 'Send 6-Digit Verification Code',
+    verifyOpen: 'Verify & Open',
+    resend: 'Resend',
+    requiredFields: 'Required fields',
+    jumpNext: (n: number) => `Next required field (${n} left)`,
+    reviewDone: 'Review completed fields',
+    documents: 'Documents',
+    preparedBy: 'Prepared by',
+    practice: 'Practice',
+    recipient: 'Recipient',
+    dueDate: 'Due date',
+    participants: 'Participants',
+    consentText: 'I agree to sign electronically under the Australian ETA 1999.',
+    consentError: 'Please tick the electronic signature agreement above before submitting.',
+    finishSign: 'Finish & Sign',
+    approve: 'Approve',
+    acknowledge: 'Acknowledge',
+    delegate: 'Delegate',
+    decline: 'Decline',
+    clickToSign: 'Click to sign',
+    clickToInitial: 'Click to initial',
+    change: 'Change',
+    signedPdf: 'Download Signed PDF',
+    certCompletion: 'Certificate of Completion',
+    viewOnly: 'View only',
+    signLabel: 'Sign',
+    signedSealed: 'Signed and sealed',
+    sigRecorded: 'Signature recorded',
+    declinedTitle: 'Document declined',
+    declinedDesc: 'Pink Accounting has been notified.',
+    sealedDesc: 'Your signed PDF and Certificate of Completion are ready below.',
+    waitingDesc: 'Waiting on remaining recipients.',
+    adoptSig: 'Adopt Signature',
+    adoptInit: 'Adopt Initials',
+    applyAllSig: 'Apply to all signature fields',
+    applyAllInit: 'Apply to all initial fields',
+    cancel: 'Cancel',
+    insert: 'Insert',
+  },
+  vi: {
+    verifyReq: 'Yêu cầu xác minh',
+    accessCodeReq: 'Yêu cầu mã truy cập',
+    sendCode: 'Gửi mã xác minh 6 số',
+    verifyOpen: 'Xác minh & Mở tài liệu',
+    resend: 'Gửi lại mã',
+    requiredFields: 'Mục bắt buộc',
+    jumpNext: (n: number) => `Đi tới mục cần ký (còn ${n})`,
+    reviewDone: 'Xem lại các mục đã điền',
+    documents: 'Tài liệu',
+    preparedBy: 'Người lập',
+    practice: 'Văn phòng kế toán',
+    recipient: 'Người nhận',
+    dueDate: 'Hạn ký',
+    participants: 'Người tham gia',
+    consentText: 'Tôi đồng ý ký điện tử theo Đạo luật Giao dịch Điện tử Úc (ETA 1999).',
+    consentError: 'Vui lòng tích chọn đồng ý ký điện tử trước khi hoàn tất.',
+    finishSign: 'Hoàn tất & Ký',
+    approve: 'Phê duyệt',
+    acknowledge: 'Xác nhận đã xem',
+    delegate: 'Ủy quyền ký',
+    decline: 'Từ chối ký',
+    clickToSign: 'Nhấn để ký tên',
+    clickToInitial: 'Nhấn để ký nháy',
+    change: 'Đổi chữ ký',
+    signedPdf: 'Tải bản PDF đã ký',
+    certCompletion: 'Chứng nhận hoàn tất',
+    viewOnly: 'Chỉ xem',
+    signLabel: 'Cần ký',
+    signedSealed: 'Đã ký và đóng dấu số',
+    sigRecorded: 'Đã ghi nhận chữ ký',
+    declinedTitle: 'Đã từ chối tài liệu',
+    declinedDesc: 'Pink Accounting đã được thông báo.',
+    sealedDesc: 'Bản PDF đã ký và Chứng nhận hoàn tất sẵn sàng tải xuống bên dưới.',
+    waitingDesc: 'Đang chờ các bên còn lại hoàn tất.',
+    adoptSig: 'Tạo chữ ký',
+    adoptInit: 'Tạo chữ ký nháy',
+    applyAllSig: 'Áp dụng cho tất cả ô chữ ký',
+    applyAllInit: 'Áp dụng cho tất cả ô ký nháy',
+    cancel: 'Hủy',
+    insert: 'Chèn chữ ký',
+  },
+} as const;
+
 export default function Sign() {
   const { token = '' } = useParams();
   const { theme, setTheme } = useAuth();
+  const [lang, setLang] = useState<'en' | 'vi'>('en');
+  const t = COPY[lang];
   const [data, setData] = useState<SignPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -45,7 +134,8 @@ export default function Sign() {
 
   const [values, setValues] = useState<Record<string, string>>({});
   const [attachments, setAttachments] = useState<AttachmentRow[]>([]);
-  const [consent, setConsent] = useState(true);
+  const [consent, setConsent] = useState(false);
+  const [consentWarn, setConsentWarn] = useState(false);
   const [savedSig, setSavedSig] = useState<string | null>(null);
   const [savedInit, setSavedInit] = useState<string | null>(null);
   const [padModal, setPadModal] = useState<{ fieldId: string; kind: 'signature' | 'initials' } | null>(null);
@@ -201,7 +291,12 @@ export default function Sign() {
       jumpToNext();
       return;
     }
-    if (!consent) { toast.error('Please agree to use electronic signatures'); return; }
+    if (!consent) {
+      setConsentWarn(true);
+      toast.error(t.consentError);
+      return;
+    }
+    setConsentWarn(false);
     setSubmitting(true);
     try {
       const r = await api<{ ok: boolean; completed: boolean }>(`/sign/${token}/complete`, {
@@ -340,7 +435,7 @@ export default function Sign() {
   }
 
   const { envelope, recipient, canAct, owner, documents, recipients, branding } = data;
-  const verb = recipient.role === 'approver' ? 'Approve' : recipient.role === 'viewer' ? 'Acknowledge' : 'Finish & Sign';
+  const verb = recipient.role === 'approver' ? t.approve : recipient.role === 'viewer' ? t.acknowledge : t.finishSign;
   const safeTitle = envelope.title.replace(/[^\w\- ]+/g, '').trim() || 'document';
 
   return (
@@ -357,7 +452,25 @@ export default function Sign() {
           <h1 className="text-[14px] font-medium text-fg truncate">{envelope.title}</h1>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* English / Vietnamese Client Language Switch */}
+          <div className="inline-flex items-center rounded-lg border border-line bg-[var(--dashboard-page-bg)] p-0.5 text-[11px] font-medium">
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={clsx('px-2 py-1 rounded-md transition', lang === 'en' ? 'bg-white/[0.1] light:bg-black/[0.08] text-fg' : 'text-soft hover:text-fg')}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('vi')}
+              className={clsx('px-2 py-1 rounded-md transition', lang === 'vi' ? 'bg-white/[0.1] light:bg-black/[0.08] text-fg' : 'text-soft hover:text-fg')}
+            >
+              VI
+            </button>
+          </div>
+
           {/* Clean Zoom Controls */}
           <div className="hidden md:flex items-center rounded-lg border border-line bg-[var(--dashboard-page-bg)] p-0.5">
             <button
@@ -443,14 +556,10 @@ export default function Sign() {
               <div className="rounded-[0.6rem] border border-[var(--color-project-border)] bg-[var(--pxxl-project-info-bg)] px-3.5 py-3 space-y-1">
                 <div className="flex items-center gap-2 text-[12.5px] font-medium text-fg">
                   <span className={clsx('h-1.5 w-1.5 rounded-full shrink-0', done.declined ? 'bg-red-500' : 'bg-emerald-500')} />
-                  <span>{done.declined ? 'Document declined' : done.completed ? 'Signed and sealed' : 'Signature recorded'}</span>
+                  <span>{done.declined ? t.declinedTitle : done.completed ? t.signedSealed : t.sigRecorded}</span>
                 </div>
                 <div className="text-[11.5px] text-soft pl-3.5">
-                  {done.declined
-                    ? 'Pink Accounting has been notified.'
-                    : done.completed
-                    ? 'Your signed PDF and Certificate of Completion are ready below.'
-                    : 'Waiting on remaining recipients.'}
+                  {done.declined ? t.declinedDesc : done.completed ? t.sealedDesc : t.waitingDesc}
                 </div>
               </div>
             )}
@@ -472,7 +581,7 @@ export default function Sign() {
             {canAct && (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-[12px]">
-                  <span className="text-muted">Required fields</span>
+                  <span className="text-muted">{t.requiredFields}</span>
                   <span className="font-medium text-fg tabular-nums">{completedCount} / {requiredFields.length}</span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-white/[0.06] light:bg-black/[0.06] overflow-hidden">
@@ -485,7 +594,7 @@ export default function Sign() {
                 {myFields.length > 0 && (
                   <button type="button" onClick={jumpToNext} className="btn-secondary btn-sm w-full justify-center">
                     <ArrowDown size={13} />
-                    {missing.length > 0 ? `Jump to next field (${missing.length} left)` : 'Review completed fields'}
+                    {missing.length > 0 ? t.jumpNext(missing.length) : t.reviewDone}
                   </button>
                 )}
 
@@ -508,14 +617,14 @@ export default function Sign() {
                   onClick={() => downloadFile('download', `${safeTitle} (signed).pdf`)}
                   className="btn-primary btn-sm w-full justify-center"
                 >
-                  <Download size={13} /> Download Signed PDF
+                  <Download size={13} /> {t.signedPdf}
                 </button>
                 <button
                   type="button"
                   onClick={() => downloadFile('certificate', `${safeTitle} - Certificate of Completion.pdf`)}
                   className="btn-secondary btn-sm w-full justify-center"
                 >
-                  <BulkVerify size={14} /> Certificate of Completion
+                  <BulkVerify size={14} /> {t.certCompletion}
                 </button>
               </div>
             )}
@@ -615,17 +724,17 @@ export default function Sign() {
             </div>
           </div>
 
-          {/* Single Intentional Execution Block (no duplicate bottom bar) */}
+          {/* Single Intentional Execution Block */}
           {canAct && (
-            <div className="rounded-[1rem] bg-[var(--dashboard-page-bg)] border border-line p-4 space-y-3.5 lg:mt-auto">
+            <div className={clsx('rounded-[1rem] bg-[var(--dashboard-page-bg)] border p-4 space-y-3.5 lg:mt-auto transition-colors', consentWarn ? 'border-amber-400/60' : 'border-line')}>
               <label className="flex items-start gap-2.5 text-[11.5px] leading-snug text-muted cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
+                  onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentWarn(false); }}
                   className="mt-0.5 h-3.5 w-3.5 accent-[#a342a0] rounded shrink-0"
                 />
-                <span>I agree to execute electronically under the Australian ETA 1999.</span>
+                <span>{t.consentText}</span>
               </label>
 
               <button type="button" onClick={finish} disabled={submitting} className="btn-primary w-full h-10 text-[13px]">
@@ -636,11 +745,11 @@ export default function Sign() {
               <div className="flex items-center justify-between pt-0.5 text-[12px]">
                 {envelope.allow_reassign ? (
                   <button type="button" onClick={() => setReassignOpen(true)} className="inline-flex items-center gap-1.5 text-soft hover:text-fg transition">
-                    <UserCheck size={13} /> Delegate
+                    <UserCheck size={13} /> {t.delegate}
                   </button>
                 ) : <span />}
                 <button type="button" onClick={() => setDeclineOpen(true)} className="text-soft hover:text-red-400 transition">
-                  Decline
+                  {t.decline}
                 </button>
               </div>
             </div>
@@ -712,7 +821,7 @@ export default function Sign() {
                           ) : (
                             <>
                               <BulkSignature size={14} className="text-[#a342a0] shrink-0" />
-                              <span className="truncate">{f.label || (f.type === 'initials' ? 'Click to initial' : 'Click to sign')}</span>
+                              <span className="truncate">{f.label || (f.type === 'initials' ? t.clickToInitial : t.clickToSign)}</span>
                             </>
                           )}
                         </button>
@@ -790,6 +899,31 @@ export default function Sign() {
           />
         </main>
       </div>
+
+      {/* Responsive Mobile Sticky Action Bar (phones & tablets only — desktop uses sidebar) */}
+      {canAct && (
+        <div className="lg:hidden sticky bottom-0 z-30 border-t border-line bg-[var(--dashboard-page-bg)]/95 backdrop-blur px-3 py-2.5 space-y-2">
+          <label className="flex items-start gap-2 text-[11px] leading-snug text-muted cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentWarn(false); }}
+              className="mt-0.5 h-3.5 w-3.5 accent-[#a342a0] rounded shrink-0"
+            />
+            <span>{t.consentText}</span>
+          </label>
+          <div className="flex items-center gap-2">
+            {myFields.length > 0 && missing.length > 0 && (
+              <button type="button" onClick={jumpToNext} className="btn-secondary btn-sm flex-1 justify-center">
+                <ArrowDown size={13} /> {missing.length} left
+              </button>
+            )}
+            <button type="button" onClick={finish} disabled={submitting} className="btn-primary btn-sm flex-1 justify-center">
+              {submitting ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} {verb}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Adopt Signature Modal */}
       <Modal open={!!padModal} onClose={() => setPadModal(null)} title={padModal?.kind === 'initials' ? 'Adopt Initials' : 'Adopt Signature'} width={540}

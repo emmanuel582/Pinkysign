@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  ArrowRight, ArrowUpRight, CheckCircle2, Clock, FileCheck2, FilePlus2, FileText,
+  AlertTriangle, ArrowRight, ArrowUpRight, CheckCircle2, Clock, FileCheck2, FilePlus2, FileText,
   LayoutTemplate, PenLine, ShieldCheck, Sparkles,
 } from 'lucide-react';
 import { api, timeAgo, type Envelope } from '../lib/api';
@@ -16,13 +16,18 @@ export default function Dashboard() {
   const { user } = useAuth();
   const nav = useNavigate();
   const [data, setData] = useState<any>(null);
+  const [attention, setAttention] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [quickTitle, setQuickTitle] = useState('');
   const [uploadMode, setUploadMode] = useState<'send' | 'self' | 'template' | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
-    try { setData(await api('/stats')); }
+    try {
+      const [s, att] = await Promise.all([api('/stats'), api('/attention').catch(() => null)]);
+      setData(s);
+      setAttention(att);
+    }
     catch (e: any) { toast.error(e.message); }
     finally { setLoading(false); }
   }, []);
@@ -181,6 +186,61 @@ export default function Dashboard() {
           </Link>
         </div>
       </section>
+
+      {/* Needs Attention Queue — surfaces bounces, overdue bundles, pending approvals & failed SharePoint filings */}
+      {attention && attention.total > 0 && (
+        <section className="rounded-[1rem] bg-[var(--frame-outer)] p-1.5">
+          <div className="rounded-[0.75rem] bg-[var(--pxxl-project-info-bg)] border border-[var(--color-project-border)] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={14} className="text-amber-400" />
+                <h2 className="section-title">Needs Attention</h2>
+                <span className="chip">{attention.total}</span>
+              </div>
+              <Link to="/outbox" className="text-xs text-muted hover:text-fg transition">Sent emails</Link>
+            </div>
+            <div className="divide-y divide-line">
+              {(attention.failedEmails || []).slice(0, 3).map((em: any) => (
+                <Link key={`em-${em.id}`} to="/outbox" className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.025] transition text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
+                    <span className="font-medium text-fg truncate">Email {em.status}: {em.to_email}</span>
+                    {em.envelope_title && <span className="text-soft truncate hidden sm:inline">· {em.envelope_title}</span>}
+                  </div>
+                  <span className="text-soft shrink-0">Fix &amp; resend →</span>
+                </Link>
+              ))}
+              {(attention.failedFilings || []).slice(0, 3).map((f: any) => (
+                <Link key={`sp-${f.id}`} to={`/documents/${f.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.025] transition text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
+                    <span className="font-medium text-fg truncate">SharePoint filing failed: {f.title}</span>
+                  </div>
+                  <span className="text-soft shrink-0">Retry →</span>
+                </Link>
+              ))}
+              {(attention.overdueBundles || []).slice(0, 3).map((ov: any) => (
+                <Link key={`ov-${ov.id}`} to={`/documents/${ov.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.025] transition text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
+                    <span className="font-medium text-fg truncate">Overdue: {ov.title}</span>
+                  </div>
+                  <span className="text-soft shrink-0">Remind →</span>
+                </Link>
+              ))}
+              {(attention.pendingApprovals || []).slice(0, 3).map((ap: any) => (
+                <Link key={`ap-${ap.id}-${ap.approver_email}`} to={`/documents/${ap.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.025] transition text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-400 shrink-0" />
+                    <span className="font-medium text-fg truncate">Awaiting approval ({ap.approver_name}): {ap.title}</span>
+                  </div>
+                  <span className="text-soft shrink-0">Open →</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* EXACT pxxl.app NESTED RECENT CONTAINER: bg-[var(--frame-outer)] -> bg-[var(--frame-inner)] */}
       <section className="flex flex-col overflow-hidden rounded-[1rem] bg-[var(--frame-outer)] pt-3.5">

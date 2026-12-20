@@ -31,7 +31,7 @@ export function loadLocalEnv() {
 const ENV = loadLocalEnv();
 let cachedGraphToken = { token: null, exp: 0 };
 
-async function getGraphToken(cfg) {
+export async function getGraphAccessToken(cfg) {
   if (cachedGraphToken.token && Date.now() < cachedGraphToken.exp - 60_000) return cachedGraphToken.token;
   const body = new URLSearchParams({
     client_id: cfg.clientId,
@@ -49,6 +49,7 @@ async function getGraphToken(cfg) {
   cachedGraphToken = { token: data.access_token, exp: Date.now() + Number(data.expires_in || 3599) * 1000 };
   return data.access_token;
 }
+const getGraphToken = getGraphAccessToken;
 
 export function getGraphConfig(ownerId) {
   const mbs = (ENV.MAILBOXES || 'admin@pinktax.com.au').split(',').map((s) => s.trim()).filter(Boolean);
@@ -240,7 +241,7 @@ function buildHtml({ heading, body, details = [], link, cta, firm, senderName, b
 </html>`;
 }
 
-async function sendViaGraph(cfg, { to, subject, htmlContent, attachments, logo }) {
+async function sendViaGraph(cfg, { to, subject, htmlContent, attachments, logo, outboxId }) {
   const token = await getGraphToken(cfg);
   const message = {
     subject,
@@ -248,6 +249,7 @@ async function sendViaGraph(cfg, { to, subject, htmlContent, attachments, logo }
     toRecipients: [{ emailAddress: { address: to } }],
     internetMessageHeaders: [
       { name: 'X-Pink-Portal', value: '1' },
+      ...(outboxId ? [{ name: 'X-Pink-Outbox-Id', value: String(outboxId) }] : []),
     ],
   };
   const graphAttachments = [];
@@ -284,13 +286,22 @@ async function sendViaGraph(cfg, { to, subject, htmlContent, attachments, logo }
     const errText = await res.text();
     throw new Error(`Graph sendMail ${res.status}: ${errText.slice(0, 260)}`);
   }
-  return { delivered: true, provider: 'graph', sender: cfg.sender };
+  return { delivered: true, status: 'submitted', provider: 'graph', sender: cfg.sender };
 }
 
-export async function sendMail({ ownerId, envelopeId, to, subject, heading, body, details, link, cta, attachments }) {
+export async function sendMail({ ownerId, envelopeId, recipientId, idempotencyKey, to, subject, heading, body, details, link, cta, attachments }) {
+  // Idempotency guard: prevent duplicate sends during retries / double-clicks
+  if (idempotencyKey) {
+    const existing = db.prepare('SELECT id, status, delivered FROM outbox WHERE idempotency_key = ?').get(idempotencyKey);
+    if (existing && ['submitted', 'delivered'].includes(existing.status)) {
+      return { delivered: true, status: existing.status, duplicateSkipped: true, outboxId: existing.id };
+    }
+  }
+
+  const ts = now();
   const info = db
-    .prepare('INSERT INTO outbox (owner_id, envelope_id, to_email, subject, body, link, created_at) VALUES (?,?,?,?,?,?,?)')
-    .run(ownerId || null, envelopeId || null, to, subject, body, link || null, now());
+    .prepare('INSERT INTO outbox (owner_id, envelope_id, recipient_id, idempotency_key, to_email, subject, body, link, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run(ownerId || null, envelopeId || null, recipientId || null, idempotencyKey || null, to, subject, body, link || null, 'queued', ts, ts);
   const id = info.lastInsertRowid;
 
   const graphCfg = getGraphConfig(ownerId);
@@ -315,13 +326,14 @@ export async function sendMail({ ownerId, envelopeId, to, subject, heading, body
 
   if (graphCfg) {
     try {
-      const r = await sendViaGraph(graphCfg, { to, subject, htmlContent, attachments, logo });
-      db.prepare('UPDATE outbox SET delivered = 1 WHERE id = ?').run(id);
-      return r;
+      const r = await sendViaGraph(graphCfg, { to, subject, htmlContent, attachments, logo, outboxId: id });
+      // Microsoft Graph accepts mail into Exchange transport ('submitted'); NDR poller flips to 'bounced' if rejected
+      db.prepare("UPDATE outbox SET delivered = 1, status = 'submitted', error = NULL, updated_at = ? WHERE id = ?").run(now(), id);
+      return { ...r, outboxId: id };
     } catch (e) {
-      db.prepare('UPDATE outbox SET error = ? WHERE id = ?').run(String(e.message || e), id);
+      db.prepare("UPDATE outbox SET delivered = 0, status = 'failed', error = ?, updated_at = ? WHERE id = ?").run(String(e.message || e), now(), id);
       console.error('[mail:graph] failed:', e.message);
-      if (!smtpCfg) return { delivered: false, provider: 'graph', error: String(e.message || e) };
+      if (!smtpCfg) return { delivered: false, status: 'failed', provider: 'graph', error: String(e.message || e), outboxId: id };
     }
   }
 
@@ -333,22 +345,80 @@ export async function sendMail({ ownerId, envelopeId, to, subject, heading, body
       });
       const smtpAttachments = [...(attachments || [])];
       if (logo) smtpAttachments.push({ filename: logo.name, content: logo.buffer, cid: 'pink-logo', contentType: logo.contentType });
-      await transporter.sendMail({
+      const res = await transporter.sendMail({
         from: `${smtpCfg.fromName} <${smtpCfg.user}>`,
         to, subject, html: htmlContent, text: `${body}\n\n${link || ''}`,
         attachments: smtpAttachments.length ? smtpAttachments : undefined,
       });
-      db.prepare('UPDATE outbox SET delivered = 1 WHERE id = ?').run(id);
-      return { delivered: true, provider: 'smtp', sender: smtpCfg.user };
+      db.prepare("UPDATE outbox SET delivered = 1, status = 'delivered', internet_message_id = ?, error = NULL, updated_at = ? WHERE id = ?")
+        .run(res.messageId || null, now(), id);
+      return { delivered: true, status: 'delivered', provider: 'smtp', sender: smtpCfg.user, outboxId: id };
     } catch (e) {
-      db.prepare('UPDATE outbox SET error = ? WHERE id = ?').run(String(e.message || e), id);
+      db.prepare("UPDATE outbox SET delivered = 0, status = 'failed', error = ?, updated_at = ? WHERE id = ?").run(String(e.message || e), now(), id);
       console.error('[mail:smtp] failed:', e.message);
-      return { delivered: false, provider: 'smtp', error: String(e.message || e) };
+      return { delivered: false, status: 'failed', provider: 'smtp', error: String(e.message || e), outboxId: id };
     }
   }
 
+  db.prepare("UPDATE outbox SET status = 'queued', updated_at = ? WHERE id = ?").run(now(), id);
   console.log(`\n[mail:outbox] To: ${to}\n  Subject: ${subject}\n  Link: ${link || '-'}`);
-  return { delivered: false, provider: 'outbox' };
+  return { delivered: false, status: 'queued', provider: 'outbox', outboxId: id };
+}
+
+/**
+ * Polls Exchange (via Microsoft Graph Mail.ReadWrite) for Non-Delivery Reports (bounces)
+ * in the sender mailbox and surfaces them on matching outbox records & envelopes.
+ * Also promotes unbounced 'submitted' messages older than 15 minutes to 'delivered'.
+ */
+export async function pollGraphBounces(ownerId, logEventFn) {
+  // Promote submitted emails > 15 min without NDR to 'delivered'
+  const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  db.prepare("UPDATE outbox SET status = 'delivered', updated_at = ? WHERE status = 'submitted' AND created_at < ?").run(now(), cutoff);
+
+  const cfg = getGraphConfig(ownerId);
+  if (!cfg) return { checked: false, bouncesFound: 0 };
+  try {
+    const token = await getGraphToken(cfg);
+    const since = new Date(Date.now() - 72 * 3600 * 1000).toISOString();
+    const url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(cfg.sender)}/mailFolders/inbox/messages?$top=25&$select=id,subject,receivedDateTime,from,bodyPreview&$filter=receivedDateTime ge ${since}&$orderby=receivedDateTime desc`;
+    const res = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+    if (!res.ok) return { checked: false, bouncesFound: 0, error: `HTTP ${res.status}` };
+    const data = await res.json();
+    const msgs = data.value || [];
+    let bouncesFound = 0;
+
+    for (const m of msgs) {
+      const subj = String(m.subject || '');
+      const fromAddr = String(m.from?.emailAddress?.address || '').toLowerCase();
+      const isNdr =
+        /undeliverable|delivery has failed|mail delivery failed|returned mail|failure notice/i.test(subj) ||
+        /postmaster|mailer-daemon|microsoftexchange/i.test(fromAddr);
+      if (!isNdr) continue;
+
+      const text = `${subj} ${m.bodyPreview || ''}`;
+      const emails = [...new Set((text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []).map((e) => e.toLowerCase()))]
+        .filter((e) => e !== cfg.sender.toLowerCase() && !e.startsWith('postmaster@') && !e.startsWith('mailer-daemon@'));
+
+      for (const badEmail of emails) {
+        const candidates = db.prepare(
+          "SELECT * FROM outbox WHERE lower(to_email) = ? AND status IN ('submitted','delivered') AND created_at >= ? ORDER BY id DESC LIMIT 3"
+        ).all(badEmail, since);
+        for (const row of candidates) {
+          if (new Date(m.receivedDateTime).getTime() + 60_000 < new Date(row.created_at).getTime()) continue;
+          const reason = `${subj}: ${(m.bodyPreview || '').slice(0, 180)}`.trim();
+          db.prepare("UPDATE outbox SET status = 'bounced', delivered = 0, bounce_reason = ?, bounced_at = ?, updated_at = ? WHERE id = ?")
+            .run(reason, m.receivedDateTime || now(), now(), row.id);
+          bouncesFound++;
+          if (row.envelope_id && logEventFn) {
+            logEventFn(row.envelope_id, 'email_bounced', 'system', `Delivery to ${badEmail} bounced: ${subj.slice(0, 120)}`);
+          }
+        }
+      }
+    }
+    return { checked: true, bouncesFound };
+  } catch (e) {
+    return { checked: false, bouncesFound: 0, error: String(e.message || e) };
+  }
 }
 
 export function mailStatus(ownerId) {

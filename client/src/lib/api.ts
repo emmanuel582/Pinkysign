@@ -37,12 +37,12 @@ export interface BundleTag {
 
 export interface TeamMember {
   id: string; name: string; email: string; company: string; job_title: string;
-  firm_role: string; is_champion: boolean; created_at: string;
+  firm_role: string; is_champion: boolean; mfa_enabled?: boolean; mfa_method?: string; created_at: string;
 }
 
 export interface User {
   id: string; name: string; email: string; company: string; job_title: string;
-  firm_role?: string; is_champion?: boolean;
+  firm_role?: string; is_champion?: boolean; mfa_enabled?: boolean; mfa_method?: string;
   signature: string | null; initials: string | null; created_at: string;
   settings: {
     notify_owner?: boolean; default_reminder_days?: number; default_expiry_days?: number;
@@ -51,6 +51,7 @@ export interface User {
     signed_filename_format?: string; attach_signed_pdf?: boolean; central_finalisation_email?: string;
     enforce_2fa?: boolean; firm_stamp?: string; tax_agent_no?: string; default_cover_message?: string;
     mail_provider?: 'graph' | 'smtp'; graph_sender?: string;
+    sharepoint_drive_id?: string; sharepoint_auto_file?: boolean;
     smtp_host?: string; smtp_port?: number; smtp_user?: string; smtp_pass?: string; smtp_from_name?: string;
     brand_logo?: string; brand_banner_color?: string; brand_button_color?: string;
     email_greeting?: string; help_email?: string; help_text?: string;
@@ -59,6 +60,7 @@ export interface User {
 }
 export interface ClientEntity {
   id: string; name: string; entity_type: string; abn_acn: string; tax_ref: string; notes: string;
+  sharepoint_folder?: string;
   created_at: string; envelopes_count?: number;
   contacts?: { id: string; name: string; email: string; role_title: string; phone: string }[];
 }
@@ -73,6 +75,7 @@ export interface AttachmentRow {
 export interface Recipient {
   id: string; name: string; email: string; phone?: string; role: Role; role_name?: string;
   order_index: number; color: string; auth_method?: AuthMethod;
+  doc_permissions?: Record<string, 'sign' | 'view' | 'no_access'>;
   status: 'pending' | 'sent' | 'viewed' | 'signed' | 'declined';
   token?: string; access_code?: string | null; has_access_code?: boolean;
   sent_at?: string | null; viewed_at?: string | null; signed_at?: string | null;
@@ -99,6 +102,9 @@ export interface Envelope {
   allow_reassign?: boolean; expires_at: string | null; reminder_days: number;
   created_at: string; updated_at: string; sent_at: string | null; completed_at: string | null;
   void_reason: string | null; doc_hash: string | null; completed_hash: string | null;
+  sharepoint_folder?: string; sharepoint_status?: string; sharepoint_url?: string;
+  sharepoint_path?: string; sharepoint_filed_at?: string | null; sharepoint_error?: string;
+  financial_year?: string;
   documents?: BundleDocument[]; recipients: Recipient[]; fields: Field[]; events: EventRow[];
   attachments?: AttachmentRow[]; owner?: { name: string; email: string; company: string }; field_count?: number;
 }
@@ -110,15 +116,20 @@ export class ApiError extends Error {
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: any; headers?: Record<string, string> } = {}): Promise<T> {
   const isForm = opts.body instanceof FormData;
-  const res = await fetch(`/api${path}`, {
-    method: opts.method || (opts.body ? 'POST' : 'GET'),
-    credentials: 'include',
-    headers: { ...(opts.body && !isForm ? { 'content-type': 'application/json' } : {}), ...(opts.headers || {}) },
-    body: opts.body ? (isForm ? opts.body : JSON.stringify(opts.body)) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: opts.method || (opts.body ? 'POST' : 'GET'),
+      credentials: 'include',
+      headers: { ...(opts.body && !isForm ? { 'content-type': 'application/json' } : {}), ...(opts.headers || {}) },
+      body: opts.body ? (isForm ? opts.body : JSON.stringify(opts.body)) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Unable to reach Pink Accounting server — check your connection and try again.', null);
+  }
   const ct = res.headers.get('content-type') || '';
-  const data = ct.includes('json') ? await res.json() : await res.text();
-  if (!res.ok) throw new ApiError(res.status, (data && data.error) || res.statusText, data);
+  const data = ct.includes('json') ? await res.json().catch(() => null) : await res.text();
+  if (!res.ok) throw new ApiError(res.status, (data && typeof data === 'object' && data.error) || res.statusText || 'Request failed', data);
   return data as T;
 }
 

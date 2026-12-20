@@ -198,6 +198,12 @@ function addCol(table, col, def) {
 }
 addCol('users', 'firm_role', "TEXT DEFAULT 'admin'");
 addCol('users', 'is_champion', 'INTEGER DEFAULT 1');
+addCol('users', 'mfa_enabled', 'INTEGER DEFAULT 0');
+addCol('users', 'mfa_method', "TEXT DEFAULT 'email'");
+addCol('users', 'mfa_secret', 'TEXT');
+addCol('users', 'mfa_code', 'TEXT');
+addCol('users', 'mfa_code_expires_at', 'TEXT');
+addCol('client_entities', 'sharepoint_folder', "TEXT DEFAULT ''");
 addCol('envelopes', 'entity_id', 'TEXT');
 addCol('envelopes', 'category', "TEXT DEFAULT 'General'");
 addCol('envelopes', 'powerform_slug', 'TEXT');
@@ -211,14 +217,47 @@ addCol('envelopes', 'tags', "TEXT DEFAULT ''");
 addCol('envelopes', 'archived_at', 'TEXT');
 addCol('envelopes', 'sig_modes', "TEXT DEFAULT 'type,draw,upload'");
 addCol('envelopes', 'auto_initials', "TEXT DEFAULT 'none'");
+addCol('envelopes', 'sharepoint_folder', "TEXT DEFAULT ''");
+addCol('envelopes', 'sharepoint_status', "TEXT DEFAULT ''");
+addCol('envelopes', 'sharepoint_url', "TEXT DEFAULT ''");
+addCol('envelopes', 'sharepoint_path', "TEXT DEFAULT ''");
+addCol('envelopes', 'sharepoint_filed_at', 'TEXT');
+addCol('envelopes', 'sharepoint_error', "TEXT DEFAULT ''");
+addCol('envelopes', 'financial_year', "TEXT DEFAULT ''");
 addCol('envelope_documents', 'rejected_reason', 'TEXT');
 addCol('recipients', 'phone', "TEXT DEFAULT ''");
 addCol('recipients', 'auth_method', "TEXT DEFAULT 'none'");
 addCol('recipients', 'otp_code', 'TEXT');
 addCol('recipients', 'otp_expires_at', 'TEXT');
+addCol('recipients', 'doc_permissions', "TEXT DEFAULT '{}'");
 addCol('contacts', 'entity_id', 'TEXT');
 addCol('contacts', 'role_title', "TEXT DEFAULT ''");
 addCol('contacts', 'preferred_name', "TEXT DEFAULT ''");
+addCol('events', 'prev_hash', 'TEXT');
+addCol('events', 'event_hash', 'TEXT');
+addCol('outbox', 'status', "TEXT DEFAULT 'queued'");
+addCol('outbox', 'recipient_id', 'TEXT');
+addCol('outbox', 'idempotency_key', 'TEXT');
+addCol('outbox', 'internet_message_id', 'TEXT');
+addCol('outbox', 'bounce_reason', 'TEXT');
+addCol('outbox', 'bounced_at', 'TEXT');
+addCol('outbox', 'retry_count', 'INTEGER DEFAULT 0');
+addCol('outbox', 'updated_at', 'TEXT');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS reminder_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  envelope_id TEXT NOT NULL REFERENCES envelopes(id) ON DELETE CASCADE,
+  recipient_id TEXT NOT NULL,
+  reminder_key TEXT NOT NULL UNIQUE,
+  reason TEXT,
+  sent_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_idempotency ON outbox(idempotency_key) WHERE idempotency_key IS NOT NULL;
+`);
+
+// Backfill legacy outbox statuses cleanly
+db.exec("UPDATE outbox SET status = CASE WHEN delivered = 1 THEN 'delivered' WHEN error IS NOT NULL AND error != '' THEN 'failed' ELSE 'queued' END WHERE status IS NULL OR status = '' OR (status = 'queued' AND (delivered = 1 OR (error IS NOT NULL AND error != '')))");
 
 export const now = () => new Date().toISOString();
 
