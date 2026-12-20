@@ -27,13 +27,19 @@ if (typeof window !== 'undefined') {
   );
 }
 
-function applyTheme(t: 'dark' | 'light') {
+function applyThemeDom(t: 'dark' | 'light') {
   const root = document.documentElement;
   root.classList.toggle('dark', t === 'dark');
   root.classList.toggle('light', t === 'light');
   root.setAttribute('data-theme', t);
   root.style.colorScheme = t;
-  localStorage.setItem('pinkysign_theme', t);
+}
+
+function applyTheme(t: 'dark' | 'light') {
+  applyThemeDom(t);
+  try {
+    localStorage.setItem('pinkysign_theme', t);
+  } catch {}
 }
 
 /** Exact pxxl.app circular clipPath View-Transition theme toggle animation */
@@ -79,9 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [mailConfigured, setMailConfigured] = useState(false);
   const [mailStatus, setMailStatus] = useState<MailStatus>({ configured: false, provider: 'outbox', sender: 'admin@pinktax.com.au', mailboxes: ['admin@pinktax.com.au'] });
-  const [theme, setThemeState] = useState<'dark' | 'light'>(() => (localStorage.getItem('pinkysign_theme') === 'light' ? 'light' : 'dark'));
+  const [theme, setThemeState] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('pinkysign_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
 
-  useEffect(() => { applyTheme(theme); }, []);
+  useEffect(() => { applyThemeDom(theme); }, []);
 
   const setTheme = useCallback((t: 'dark' | 'light') => {
     playSound(t === 'dark' ? 'toggle-off' : 'toggle-on');
@@ -99,10 +111,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(r.user);
       setMailConfigured(r.mail);
       if (r.mailStatus) setMailStatus(r.mailStatus);
-      if (r.user.settings?.theme && !localStorage.getItem('pinkysign_theme')) {
-        setThemeState(r.user.settings.theme);
-        applyTheme(r.user.settings.theme);
-      }
     } catch {
       setUser(null);
     } finally {

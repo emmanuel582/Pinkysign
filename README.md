@@ -3,13 +3,11 @@
 Internal electronic document signing platform for **Pink Accounting & Tax Solutions Pty Ltd** (`Pink Strategic Accounting`).
 
 ## Stack
-- **Frontend (`client/`)**: React 19, TypeScript, Vite, Tailwind CSS, PDF.js
-- **Backend (`server/`)**: Node.js 22, Express 5, built-in `node:sqlite`, `pdf-lib`, Microsoft 365 Graph Mail, Xero & XPM API Sync
+- **Frontend (`client/`)**: React 19, TypeScript, Vite, Tailwind CSS, PDF.js (deployed on Vercel, Dark theme default)
+- **Backend (`server/`)**: Node.js 22, Express 5, built-in `node:sqlite`, `pdf-lib`, `@pdf-lib/fontkit`, `@signpdf/*`, Microsoft 365 Graph Mail & SharePoint, Xero & XPM API Sync (hosted on Pink Accounting VPS)
 
-## Features
-- Multi-PDF signing requests (`Sign`, `View Only`, `Approve`) & **Sign Entire Document** with per-page auto-initials
-- 13 interactive PDF field types (Signature, Initials, Date, Name, Email, Company, Title, Text, Checkbox, Dropdown, Yes/No Radio, Firm Stamp, Supporting Attachment)
-- Sequential & parallel routing, 6-digit 2FA Email Verification, PIN access codes, delegation, Reject by Document, and mid-flight recipient controls
-- Live Microsoft 365 Graph email delivery (`admin@pinktax.com.au`) with CID-embedded firm logo, structured details, and formal signature block
-- Live Xero Contacts & Client sync + direct signed PDF upload to Xero Files + native XPM v3.1 support
-- Reusable Templates, Public Signing Links, Bulk CSV Send (up to 500 rows), Automated Due/Overdue Reminders, Standalone Audit Report PDF, and SHA-256 PDF Verifier
+## Capabilities
+- **Embedded PKCS#7 Digital Signatures:** ISO 32000 `/ByteRange` + `/adbe.pkcs7.detached` RSA-2048/SHA-256 signatures embedded into both completed PDFs and standalone Audit Certificates (supports zero-code commercial Adobe AATL `.p12`/`.pfx` drop-in via environment variables)
+- **FuseSign-Grade Print PDF Output:** Embedded Open Sans typography, pure-black print ink, per-signature centered Signature ID rules, untouched original document pages, and structured `Document Details`, `Document Signers`, `Document Audit Log`, and `More Information` audit pages
+- **Security & Recovery:** Staff TOTP / Email MFA, server-side RBAC, per-document recipient permissions (`sign`, `view`, `no_access`), SHA-256 tamper-evident audit hash chain, and automated daily hot SQLite + file backup snapshots with verified restore
+- **Workflow & Integrations:** Live Microsoft 365 Graph email with delivery/bounce state tracking, Brisbane-time automated reminders & expiry, live Xero/XPM client sync, automatic SharePoint filing (`Clients/<Group>/<Client>/Financial Years/<FY>/<Category>/Signed`), Needs Attention queue, Bulk CSV send, and bilingual (`EN | VI`) mobile-responsive client signing portal
